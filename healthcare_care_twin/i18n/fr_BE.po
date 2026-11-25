@@ -1,0 +1,40 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 19.0\n"
+"Language: fr_BE\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(count)s residents"
+msgstr "%(count)s habitants"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(house)s · %(rooms)s rooms · %(residents)s residents"
+msgstr "%(house)s · %(rooms)s chambres · %(residents)s habitants"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid ""
+"Each bed shows its resident at the time on the timeline: before now the "
+"staff replay what was recorded, after now the rest of the day is projected "
+"with the staff on the Planning, and what nobody can reach in time turns red."
+msgstr ""
+"Chaque lit montre son habitant à l'heure de la ligne du temps : avant "
+"maintenant, le personnel rejoue ce qui a été enregistré ; après maintenant, "
+"le reste de la journée est prévu avec le personnel du Planning, et ce que "
+"personne ne peut atteindre à temps passe au rouge."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Resident status"
+msgstr "État des habitants"

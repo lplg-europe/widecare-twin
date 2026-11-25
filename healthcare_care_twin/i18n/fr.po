@@ -1,0 +1,681 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 19.0\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(count)s care today"
+msgstr "%(count)s soins aujourd'hui"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(count)s falls in 30 days"
+msgstr "%(count)s chutes en 30 jours"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(count)s late"
+msgstr "%(count)s en retard"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(count)s medicines"
+msgstr "%(count)s médicaments"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(count)s residents"
+msgstr "%(count)s résidents"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(done)s of %(count)s visits done"
+msgstr "%(done)s visites faites sur %(count)s"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(house)s · %(rooms)s rooms · %(residents)s residents"
+msgstr "%(house)s · %(rooms)s chambres · %(residents)s résidents"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(what)s for %(resident)s, room %(room)s"
+msgstr "%(what)s pour %(resident)s, chambre %(room)s"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(wing)s team"
+msgstr "Équipe %(wing)s"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Activities"
+msgstr "Activités"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Activity"
+msgstr "Activité"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Administration"
+msgstr "Administration"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "After now, the day is projected with the staff on the Planning"
+msgstr "Après maintenant, la journée est prévue avec le personnel du Planning"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "At %(time)s, room %(room)s"
+msgstr "À %(time)s, chambre %(room)s"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "At the nurse station"
+msgstr "Au poste de soins"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Back to 06:00"
+msgstr "Revenir à 06:00"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Care"
+msgstr "Soins"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+#: model:ir.actions.client,name:healthcare_care_twin.action_care_twin
+#: model:ir.model,name:healthcare_care_twin.model_healthcare_care_twin
+#: model:ir.ui.menu,name:healthcare_care_twin.menu_care_twin
+msgid "Explorer"
+msgstr "Explorateur"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Care assistants"
+msgstr "Aides-soignants"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Care done"
+msgstr "Soins faits"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Care load"
+msgstr "Charge de soins"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Care minutes"
+msgstr "Minutes de soin"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Care room"
+msgstr "Salle de soins"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Cleaning in progress"
+msgstr "Nettoyage en cours"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Close"
+msgstr "Fermer"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Common areas"
+msgstr "Espaces communs"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Control tower"
+msgstr "Tour de contrôle"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Critical"
+msgstr "Critique"
+
+#. module: healthcare_care_twin
+#: model:ir.model.fields,field_description:healthcare_care_twin.field_healthcare_care_twin__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Done"
+msgstr "Fait"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Due"
+msgstr "À faire"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Due now"
+msgstr "À faire maintenant"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid ""
+"Each bed shows its resident at the time on the timeline: before now the "
+"staff replay what was recorded, after now the rest of the day is projected "
+"with the staff on the Planning, and what nobody can reach in time turns red."
+msgstr ""
+"Chaque lit montre son résident à l'heure de la ligne du temps : avant "
+"maintenant, le personnel rejoue ce qui a été enregistré ; après maintenant, "
+"le reste de la journée est prévu avec le personnel du Planning, et ce que "
+"personne ne peut atteindre à temps passe au rouge."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Fall · %(resident)s"
+msgstr "Chute · %(resident)s"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Falls (30 d)"
+msgstr "Chutes (30 j)"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Falls today"
+msgstr "Chutes aujourd'hui"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Follow"
+msgstr "Suivre"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Forecast"
+msgstr "Prévision"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Free room."
+msgstr "Chambre libre."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "High"
+msgstr "Élevée"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Housekeeping"
+msgstr "Entretien"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Housekeeping, room %(room)s"
+msgstr "Entretien, chambre %(room)s"
+
+#. module: healthcare_care_twin
+#: model:ir.model.fields,field_description:healthcare_care_twin.field_healthcare_care_twin__id
+msgid "ID"
+msgstr "ID"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "In care"
+msgstr "En soin"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "In hospital"
+msgstr "À l'hôpital"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "In hospital, room %(room)s"
+msgstr "À l'hôpital, chambre %(room)s"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "In progress"
+msgstr "En cours"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Kitchen"
+msgstr "Cuisine"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Late"
+msgstr "En retard"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Late care"
+msgstr "Soins en retard"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Layer"
+msgstr "Calque"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Live"
+msgstr "En direct"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Lounge"
+msgstr "Salon"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Low"
+msgstr "Faible"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Medicine"
+msgstr "Médicament"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Medicines"
+msgstr "Médicaments"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Next day"
+msgstr "Jour suivant"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Night team"
+msgstr "Équipe de nuit"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "No care planned this day."
+msgstr "Aucun soin prévu ce jour-là."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "No shift on the Planning"
+msgstr "Aucun poste au Planning"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "No shift on the Planning this day: one virtual team per wing."
+msgstr "Aucun poste au Planning ce jour-là : une équipe virtuelle par aile."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "No visit recorded or planned."
+msgstr "Aucune visite enregistrée ni prévue."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Nobody free in time (forecast)"
+msgstr "Personne de libre à temps (prévision)"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "None"
+msgstr "Aucune"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Normal"
+msgstr "Normale"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Not done"
+msgstr "Pas fait"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Nothing to review."
+msgstr "Rien à examiner."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Now"
+msgstr "Maintenant"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Nurses"
+msgstr "Infirmiers"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Off duty"
+msgstr "Hors service"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "On duty"
+msgstr "En service"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "On the way: %(visit)s"
+msgstr "En route : %(visit)s"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Open the room"
+msgstr "Ouvrir la chambre"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Open the shift"
+msgstr "Ouvrir le poste"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Other rooms"
+msgstr "Autres chambres"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Other staff"
+msgstr "Autre personnel"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Overview"
+msgstr "Vue d'ensemble"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Paramedical"
+msgstr "Paramédical"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Physicians"
+msgstr "Médecins"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Planned"
+msgstr "Prévu"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Planned at %(time)s, room %(room)s"
+msgstr "Prévu à %(time)s, chambre %(room)s"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Post to fill"
+msgstr "Poste ouvert"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Post to fill: %(role)s"
+msgstr "Poste ouvert : %(role)s"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Postponed"
+msgstr "Reporté"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Posts to fill"
+msgstr "Postes ouverts"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Previous day"
+msgstr "Jour précédent"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Reception"
+msgstr "Accueil"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Resident status"
+msgstr "État des résidents"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Restaurant"
+msgstr "Restaurant"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Review %(count)s findings"
+msgstr "%(count)s points d'attention"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Room"
+msgstr "Chambre"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Room %(room)s"
+msgstr "Chambre %(room)s"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Rooms to clean or prepare"
+msgstr "Chambres à nettoyer ou à préparer"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Rounds"
+msgstr "Tournées"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Sector"
+msgstr "Secteur"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Staff"
+msgstr "Personnel"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Team"
+msgstr "Équipe"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Team at %(time)s"
+msgstr "Équipe à %(time)s"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Technical"
+msgstr "Technique"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "To clean"
+msgstr "À nettoyer"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "To handle"
+msgstr "À traiter"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "To handle now"
+msgstr "À traiter maintenant"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "To prepare"
+msgstr "À préparer"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Tour"
+msgstr "Visite"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Walking"
+msgstr "En déplacement"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Why this view?"
+msgstr "Pourquoi cette vue ?"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "min"
+msgstr "min"
+
+#. module: healthcare_care_twin
+#: model:ir.module.module,shortdesc:base.module_healthcare_care_twin
+msgid "Explorateur"
+msgstr "Explorateur"
+
+#. module: healthcare_care_twin
+#: model:ir.module.module,summary:base.module_healthcare_care_twin
+msgid ""
+"La maison en 3D qui rejoue les soins de la journée, chambre par chambre"
+msgstr ""
+"La maison en 3D qui rejoue les soins de la journée, chambre par chambre"

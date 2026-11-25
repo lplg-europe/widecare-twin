@@ -1,0 +1,573 @@
+// Care twin — WideCare design system colours (charte v1.1).
+$ct-navy: #0b1f4d;
+$ct-blue: #0f43ff;
+$ct-blue-light: #1f70fc;
+$ct-cyan: #16c5d4;
+$ct-ink: #1b2733;
+$ct-text: #4a5568;
+$ct-caption: #6b7686;
+$ct-ghost: #9aa4b2;
+$ct-page: #f4f8ff;
+$ct-border: #dbe6fb;
+$ct-red: #e5484d;
+$ct-orange: #f5a524;
+$ct-amber: #f59e0b;
+$ct-green: #2fa36b;
+$ct-mono: "Space Grotesk", ui-monospace, "SFMono-Regular", Consolas, monospace;
+
+.o_care_twin {
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    background: $ct-page;
+    color: $ct-text;
+    font-size: 12.5px;
+    user-select: none;
+
+    .o_care_twin_viewport {
+        position: absolute;
+        inset: 0;
+        cursor: grab;
+        canvas { display: block; }
+    }
+
+    .o_ct_card {
+        background: rgba(255, 255, 255, 0.96);
+        border: 1px solid $ct-border;
+        border-radius: 12px;
+        box-shadow: 0 6px 24px rgba(11, 31, 77, 0.08);
+        backdrop-filter: blur(6px);
+    }
+    .o_ct_mono { font-family: $ct-mono; font-variant-numeric: tabular-nums; }
+    .o_ct_red { color: $ct-red !important; }
+    .o_ct_amber { color: #b26b00 !important; }
+    .o_ct_muted { color: $ct-caption; font-size: 11px; font-weight: 400; }
+    .o_ct_empty { color: $ct-caption; padding: 8px 2px; }
+    .o_ct_note { font-size: 11px; color: $ct-caption; margin: 6px 0 0; }
+    .o_ct_gap { margin-top: 10px; }
+
+    .o_ct_btn {
+        border: 1px solid transparent;
+        background: transparent;
+        color: $ct-ink;
+        border-radius: 8px;
+        padding: 5px 10px;
+        font-weight: 600;
+        font-size: 12px;
+        white-space: nowrap;
+        cursor: pointer;
+        &:hover { background: $ct-page; border-color: $ct-border; }
+        &.o_ct_on { background: $ct-navy; color: #fff; border-color: $ct-navy; }
+    }
+    .o_ct_outline { border-color: $ct-border; }
+    .o_ct_icon { padding: 5px 8px; color: $ct-text; }
+
+    .o_ct_dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 6px;
+        vertical-align: middle;
+        flex: none;
+    }
+    .o_ct_dot_ghost { background: #fff !important; box-shadow: inset 0 0 0 1.5px $ct-ghost; }
+    .o_ct_crit_critical { background: $ct-navy; }
+    .o_ct_crit_high { background: $ct-blue; }
+    .o_ct_crit_normal { background: $ct-blue-light; }
+    .o_ct_crit_low { background: $ct-cyan; }
+    .o_ct_crit_doses { background: #fff; box-shadow: inset 0 0 0 2px $ct-blue; }
+    .o_ct_kind_late { background: $ct-red; }
+    .o_ct_kind_forecast { background: #fff; box-shadow: inset 0 0 0 2px $ct-orange; }
+    .o_ct_kind_fall { background: $ct-amber; }
+    .o_ct_kind_open { background: #fff; box-shadow: inset 0 0 0 1.5px $ct-ghost; }
+    .o_ct_kind_away { background: $ct-ghost; }
+    .o_ct_kind_clean { background: $ct-orange; }
+
+    // ---------------------------------------------------------------- top
+    .o_ct_top {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 8px 12px;
+        z-index: 3;
+    }
+    .o_ct_brand {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        flex: none;
+        .fa { color: $ct-blue; font-size: 16px; align-self: center; }
+    }
+    .o_ct_title { font-size: 18px; font-weight: 600; color: $ct-navy; letter-spacing: -0.01em; }
+    .o_ct_sub { color: $ct-caption; font-size: 11.5px; }
+    .o_ct_day { display: flex; align-items: center; gap: 2px; flex: none; }
+    .o_ct_daylabel { min-width: 92px; text-align: center; color: $ct-ink; font-weight: 500; }
+    .o_ct_tabs {
+        display: flex;
+        gap: 4px;
+        overflow-x: auto;
+        margin-left: auto;
+        scrollbar-width: thin;
+    }
+    .o_ct_actions { display: flex; gap: 6px; flex: none; }
+
+    // ------------------------------------------------------------ columns
+    .o_ct_leftcol, .o_ct_rightcol {
+        position: absolute;
+        top: 72px;
+        bottom: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        pointer-events: none;
+        > * { pointer-events: auto; }
+    }
+    .o_ct_leftcol { left: 12px; width: 292px; z-index: 2; }
+    .o_ct_rightcol { right: 12px; width: 340px; align-items: flex-end; gap: 8px; z-index: 4; }
+    .o_ct_panel { padding: 12px; flex: none; }
+
+    .o_ct_h {
+        font-weight: 700;
+        color: $ct-ink;
+        margin-bottom: 6px;
+        .fa { color: $ct-text; margin-right: 4px; }
+    }
+    .o_ct_legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        color: $ct-text;
+        font-size: 11.5px;
+    }
+    .o_ct_kpis {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        margin-bottom: 8px;
+        &.o_ct_kpis3 { grid-template-columns: repeat(3, 1fr); }
+        &.o_ct_kpis4 { grid-template-columns: repeat(4, 1fr); }
+    }
+    .o_ct_kpi {
+        border: 1px solid $ct-border;
+        border-radius: 8px;
+        padding: 5px 6px;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+    .o_ct_kpi_label {
+        font-size: 9px;
+        line-height: 1.2;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        color: $ct-caption;
+        overflow-wrap: break-word;
+        hyphens: auto;
+    }
+    .o_ct_kpi_value {
+        margin-top: auto;
+        font-size: 16px;
+        color: $ct-ink;
+        font-weight: 500;
+        small { font-size: 11px; color: $ct-caption; }
+    }
+    .o_ct_lines {
+        font-size: 11px;
+        color: $ct-caption;
+        margin-bottom: 10px;
+        > div { display: flex; justify-content: space-between; }
+    }
+    .o_ct_people {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px 10px;
+        font-size: 11.5px;
+        b { color: $ct-ink; font-weight: 600; margin-left: 4px; }
+    }
+    .o_ct_people_item { display: inline-flex; align-items: center; white-space: nowrap; }
+    .o_ct_overlays {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        .o_ct_btn { border-color: $ct-border; overflow: hidden; text-overflow: ellipsis; }
+        .o_ct_on { border-color: $ct-navy; }
+    }
+    .o_ct_why {
+        border: 0;
+        background: none;
+        color: $ct-caption;
+        font-size: 11px;
+        padding: 8px 0 0;
+    }
+    .o_ct_whytext { font-size: 11.5px; margin: 4px 0 0; }
+
+    .o_ct_rounds {
+        flex: 1 1 auto;
+        min-height: 110px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    .o_ct_round_list { overflow-y: auto; flex: 1; margin-right: -6px; padding-right: 6px; }
+    .o_ct_round {
+        border: 1px solid $ct-border;
+        border-radius: 10px;
+        padding: 8px 10px;
+        margin-bottom: 8px;
+        &.o_ct_round_now { border-color: $ct-blue; box-shadow: inset 3px 0 0 $ct-blue; }
+    }
+    .o_ct_round_head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 4px;
+        .o_ct_mono { color: $ct-caption; font-size: 11px; }
+    }
+    .o_ct_round_name { font-weight: 700; color: $ct-ink; font-size: 13.5px; }
+    .o_ct_round_row {
+        display: grid;
+        grid-template-columns: 92px 1fr 46px;
+        align-items: center;
+        gap: 8px;
+        font-size: 11.5px;
+        line-height: 20px;
+    }
+    .o_ct_round_label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .o_ct_round_count { text-align: right; color: $ct-caption; }
+    .o_ct_bar {
+        height: 5px;
+        border-radius: 3px;
+        background: #edf2fb;
+        overflow: hidden;
+        > span { display: block; height: 100%; background: $ct-blue; border-radius: 3px; transition: width 0.2s; }
+    }
+
+    // -------------------------------------------------------------- right
+    .o_ct_findings_btn {
+        padding: 6px 12px;
+        flex: none;
+        background: rgba(255, 255, 255, 0.96);
+        border-color: $ct-border;
+        &:hover { background: #fff; border-color: $ct-blue-light; }
+        &.o_ct_findings_urgent .fa { color: $ct-red; }
+    }
+    .o_ct_findings_list {
+        width: 100%;
+        max-height: 48%;
+        overflow-y: auto;
+        padding: 4px 6px 6px;
+        flex: none;
+    }
+    .o_ct_group {
+        display: flex;
+        align-items: center;
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: $ct-caption;
+        font-weight: 700;
+        padding: 8px 8px 2px;
+        .o_ct_muted { margin-left: auto; letter-spacing: 0; }
+    }
+    .o_ct_finding {
+        display: block;
+        width: 100%;
+        text-align: left;
+        border: 0;
+        background: none;
+        border-radius: 8px;
+        padding: 5px 8px 5px 22px;
+        &:hover { background: $ct-page; }
+    }
+    .o_ct_finding_title { display: block; color: $ct-ink; font-weight: 600; }
+    .o_ct_finding_detail { display: block; color: $ct-caption; font-size: 11.5px; }
+
+    .o_ct_tower {
+        width: 100%;
+        max-height: 55%;
+        overflow-y: auto;
+        padding: 10px 12px;
+        flex: none;
+    }
+    .o_ct_table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11.5px;
+        th {
+            font-size: 9.5px;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: $ct-caption;
+            font-weight: 600;
+            padding: 4px 6px;
+            border-bottom: 1px solid $ct-border;
+            text-align: left;
+        }
+        td { padding: 6px; border-bottom: 1px solid #eef3fc; vertical-align: top; color: $ct-ink; }
+        tbody tr { cursor: pointer; &:hover { background: $ct-page; } }
+    }
+    .o_ct_tower_name { font-weight: 700; color: $ct-ink; }
+    .o_ct_staff { display: flex; flex-wrap: wrap; gap: 3px; }
+    .o_ct_staff_chip {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        color: #fff;
+        font-size: 9px;
+        font-family: $ct-mono;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+    .o_ct_staff_open { background: #fff; color: $ct-text; border: 1.5px dashed $ct-ghost; }
+
+    .o_ct_detail {
+        width: 100%;
+        min-height: 0;
+        flex: 0 1 auto;
+        overflow-y: auto;
+        padding: 12px;
+    }
+    .o_ct_detail_head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+    .o_ct_label {
+        font-family: $ct-mono;
+        font-size: 10px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: $ct-caption;
+    }
+    .o_ct_detail_title { font-size: 20px; font-weight: 600; color: $ct-navy; }
+    .o_ct_detail_sub { color: $ct-caption; font-size: 11.5px; }
+    .o_ct_person_head { display: flex; gap: 10px; align-items: center; }
+    .o_ct_initials {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        font-family: $ct-mono;
+        font-weight: 600;
+        flex: none;
+    }
+    .o_ct_initials_ghost { background: #fff; color: $ct-text; border: 1.5px dashed $ct-ghost; }
+    .o_ct_activity { display: flex; align-items: center; color: $ct-ink; font-weight: 600; margin: 2px 0 8px; }
+    .o_ct_detail_actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .o_ct_resident { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+    .o_ct_resident_body { flex: 1; min-width: 0; }
+    .o_ct_avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 1px solid $ct-border; }
+    .o_ct_link {
+        border: 0;
+        background: none;
+        padding: 0;
+        font-weight: 700;
+        color: $ct-blue;
+        font-size: 13.5px;
+        &:hover { text-decoration: underline; }
+    }
+    .o_ct_fall_badge {
+        font-size: 11px;
+        font-weight: 700;
+        border-radius: 10px;
+        padding: 1px 7px;
+        background: #fff3dc;
+        color: #915b00;
+        &.o_ct_fall_today { background: $ct-amber; color: #fff; }
+    }
+    .o_ct_tasks {
+        list-style: none;
+        padding: 0;
+        margin: 6px 0 0;
+        li {
+            display: grid;
+            grid-template-columns: 42px 1fr auto;
+            gap: 8px;
+            align-items: center;
+            padding: 5px 6px;
+            border-radius: 6px;
+            cursor: pointer;
+            &:hover { background: $ct-page; }
+        }
+    }
+    .o_ct_task_time { color: $ct-caption; }
+    .o_ct_task_name {
+        color: $ct-ink;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        small { display: block; color: $ct-caption; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+    }
+    .o_ct_kind_icon { color: $ct-caption; width: 14px; text-align: center; margin-right: 4px; }
+    .o_ct_chips { display: flex; gap: 4px; }
+    .o_ct_chip {
+        font-size: 10.5px;
+        font-weight: 700;
+        border-radius: 10px;
+        padding: 1px 8px;
+        background: #edf2fb;
+        color: $ct-text;
+        white-space: nowrap;
+        &.o_ct_chip_late { background: #fde8e8; color: #b42318; }
+        &.o_ct_chip_active { background: #e6ecff; color: $ct-blue; }
+        &.o_ct_chip_due { background: #fff3dc; color: #915b00; }
+        &.o_ct_chip_done { background: #e3f5ec; color: #1d7a4e; }
+        &.o_ct_chip_forecast { background: #f0f4ff; color: $ct-blue; box-shadow: inset 0 0 0 1px rgba(15, 67, 255, 0.35); }
+    }
+    .o_ct_wide { width: 100%; margin-top: 12px; border-color: $ct-border; }
+
+    // ----------------------------------------------------------- tooltip
+    .o_ct_tooltip {
+        position: absolute;
+        left: 0;
+        top: 0;
+        z-index: 6;
+        display: none;
+        pointer-events: none;
+        max-width: 300px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: $ct-navy;
+        color: #fff;
+        font-size: 11.5px;
+        box-shadow: 0 6px 20px rgba(11, 31, 77, 0.25);
+        strong { display: block; font-weight: 600; }
+        span { display: block; color: #c7d4ec; }
+    }
+
+    // ----------------------------------------------------------- timeline
+    .o_ct_timeline {
+        position: absolute;
+        left: 318px;
+        right: 366px;
+        bottom: 14px;
+        min-width: 380px;
+        padding: 10px 14px 8px;
+        z-index: 3;
+    }
+    .o_ct_controls { display: flex; align-items: center; gap: 6px; }
+    .o_ct_play {
+        background: $ct-navy;
+        color: #fff;
+        width: 36px;
+        height: 36px;
+        border-radius: 9px;
+        &:hover { background: $ct-blue; color: #fff; }
+    }
+    .o_ct_clock { font-size: 20px; color: $ct-ink; margin: 0 8px; font-weight: 500; }
+    .o_ct_badge_forecast {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: $ct-blue;
+        background: #f0f4ff;
+        border: 1px dashed $ct-blue;
+        border-radius: 10px;
+        padding: 1px 8px;
+    }
+    .o_ct_live {
+        border-color: $ct-border;
+        color: $ct-text;
+        .o_ct_live_dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: $ct-ghost; margin-right: 4px; }
+        &.o_ct_live_on .o_ct_live_dot { background: $ct-green; box-shadow: 0 0 0 3px rgba(47, 163, 107, 0.2); }
+    }
+    .o_ct_spacer { flex: 1; }
+    .o_ct_speed { min-width: 46px; }
+    .o_ct_track { padding: 10px 0 0; cursor: pointer; }
+    .o_ct_track_bar {
+        position: relative;
+        height: 6px;
+        border-radius: 3px;
+        background: #edf2fb;
+    }
+    .o_ct_track_night {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: #cfd8ea;
+        border-radius: 3px;
+    }
+    .o_ct_track_fill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        background: $ct-navy;
+        border-radius: 3px;
+    }
+    .o_ct_track_projection {
+        position: absolute;
+        top: -2px;
+        bottom: -2px;
+        border-radius: 3px;
+        background: repeating-linear-gradient(135deg, rgba(15, 67, 255, 0.28) 0 3px, transparent 3px 7px);
+    }
+    .o_ct_track_task {
+        position: absolute;
+        top: -3px;
+        width: 2px;
+        height: 12px;
+        background: $ct-border;
+        transform: translateX(-1px);
+    }
+    .o_ct_track_now {
+        position: absolute;
+        top: -7px;
+        width: 2px;
+        height: 20px;
+        background: $ct-green;
+        border-radius: 1px;
+        transform: translateX(-1px);
+    }
+    .o_ct_track_head {
+        position: absolute;
+        top: -5px;
+        width: 3px;
+        height: 16px;
+        background: $ct-navy;
+        border-radius: 2px;
+        transform: translateX(-1px);
+        box-shadow: 0 0 0 2px #fff;
+    }
+    .o_ct_periods { position: relative; height: 14px; margin-top: 7px; }
+    .o_ct_period {
+        position: absolute;
+        top: 0;
+        height: 14px;
+        padding: 0 4px;
+        font-size: 9.5px;
+        line-height: 14px;
+        color: $ct-text;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        border-left: 1px solid $ct-border;
+        &.o_ct_period_0 { background: rgba(15, 67, 255, 0.05); }
+        &.o_ct_period_1 { background: rgba(15, 67, 255, 0.1); }
+    }
+    .o_ct_track_labels {
+        display: flex;
+        justify-content: space-between;
+        font-size: 10px;
+        color: $ct-caption;
+        margin-top: 4px;
+    }
+
+    .o_ct_loading {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+        color: $ct-blue;
+        background: rgba(244, 248, 255, 0.6);
+        z-index: 10;
+    }
+}

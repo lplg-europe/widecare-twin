@@ -1,0 +1,343 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="healthcare_care_twin.CareTwin">
+        <div class="o_care_twin" t-att-data-version="state.version">
+            <div class="o_care_twin_viewport" t-ref="viewport"/>
+            <div class="o_ct_tooltip" t-ref="tooltip"/>
+
+            <t t-if="state.data">
+                <t t-set="v" t-value="view"/>
+
+                <!-- Top bar -->
+                <header class="o_ct_card o_ct_top">
+                    <div class="o_ct_brand">
+                        <i class="fa fa-cube"/>
+                        <span class="o_ct_title">Explorer</span>
+                        <span class="o_ct_mono o_ct_sub" t-esc="v.subtitle"/>
+                    </div>
+                    <div class="o_ct_day">
+                        <button class="o_ct_btn o_ct_icon" t-on-click="() => this.changeDay(-1)" title="Previous day"><i class="fa fa-chevron-left"/></button>
+                        <span class="o_ct_mono o_ct_daylabel" t-esc="dayLabel"/>
+                        <button class="o_ct_btn o_ct_icon" t-on-click="() => this.changeDay(1)" title="Next day"><i class="fa fa-chevron-right"/></button>
+                    </div>
+                    <nav class="o_ct_tabs">
+                        <button t-attf-class="o_ct_btn {{ state.focus === 'overview' ? 'o_ct_on' : '' }}" t-on-click="focusOverview">Overview</button>
+                        <t t-foreach="state.data.sectors" t-as="sector" t-key="sector.id">
+                            <button t-attf-class="o_ct_btn {{ state.focus === sector.id ? 'o_ct_on' : '' }}"
+                                    t-on-click="() => this.focusSector(sector.id)" t-esc="sector.name"/>
+                        </t>
+                        <button t-attf-class="o_ct_btn {{ state.focus === 'zones' ? 'o_ct_on' : '' }}" t-on-click="focusZones">Common areas</button>
+                    </nav>
+                    <div class="o_ct_actions">
+                        <button t-attf-class="o_ct_btn o_ct_outline {{ state.panel === 'tower' ? 'o_ct_on' : '' }}"
+                                t-on-click="() => this.togglePanel('tower')">
+                            <i class="fa fa-th-list"/> Control tower
+                        </button>
+                        <button t-attf-class="o_ct_btn o_ct_outline {{ state.touring ? 'o_ct_on' : '' }}" t-on-click="toggleTour">
+                            <i t-attf-class="fa {{ state.touring ? 'fa-stop' : 'fa-video-camera' }}"/> Tour
+                        </button>
+                    </div>
+                </header>
+
+                <!-- Left column -->
+                <div class="o_ct_leftcol">
+                    <section class="o_ct_card o_ct_panel">
+                        <div class="o_ct_h"><i class="fa fa-heartbeat"/> Resident status</div>
+                        <div class="o_ct_legend">
+                            <t t-foreach="statusLegend" t-as="item" t-key="item.key">
+                                <span><i class="o_ct_dot" t-attf-style="background: {{ colors[item.key] }}"/><t t-esc="item.label"/></span>
+                            </t>
+                        </div>
+                        <div class="o_ct_h o_ct_gap"><i class="fa fa-tachometer"/> Activity</div>
+                        <div class="o_ct_kpis o_ct_kpis3">
+                            <div class="o_ct_kpi">
+                                <span class="o_ct_kpi_label">Care done</span>
+                                <span class="o_ct_mono o_ct_kpi_value"><t t-esc="v.stats.care.done"/><small>/<t t-esc="v.stats.care.total"/></small></span>
+                            </div>
+                            <div class="o_ct_kpi">
+                                <span class="o_ct_kpi_label">Late</span>
+                                <span t-attf-class="o_ct_mono o_ct_kpi_value {{ v.stats.late ? 'o_ct_red' : '' }}" t-esc="v.stats.late"/>
+                            </div>
+                            <div class="o_ct_kpi">
+                                <span class="o_ct_kpi_label">Medicines</span>
+                                <span class="o_ct_mono o_ct_kpi_value"><t t-esc="v.stats.doses.done"/><small>/<t t-esc="v.stats.doses.total"/></small></span>
+                            </div>
+                            <div class="o_ct_kpi">
+                                <span class="o_ct_kpi_label">On duty</span>
+                                <span class="o_ct_mono o_ct_kpi_value" t-esc="v.stats.present"/>
+                            </div>
+                            <div class="o_ct_kpi">
+                                <span class="o_ct_kpi_label">Posts to fill</span>
+                                <span t-attf-class="o_ct_mono o_ct_kpi_value {{ v.stats.open ? 'o_ct_amber' : '' }}" t-esc="v.stats.open"/>
+                            </div>
+                            <div class="o_ct_kpi">
+                                <span class="o_ct_kpi_label">Falls (30 d)</span>
+                                <span class="o_ct_mono o_ct_kpi_value" t-esc="v.stats.falls"/>
+                            </div>
+                        </div>
+                        <div class="o_ct_lines o_ct_mono">
+                            <div><span>Care minutes</span><span><t t-esc="v.stats.care.minutesDone"/> / <t t-esc="v.stats.care.minutesAll"/> min</span></div>
+                            <div><span>In hospital</span><span t-esc="v.stats.away"/></div>
+                        </div>
+                        <div class="o_ct_h"><i class="fa fa-users"/> <t t-esc="v.teamLabel"/></div>
+                        <div class="o_ct_people">
+                            <t t-foreach="v.people" t-as="p" t-key="p.key">
+                                <span class="o_ct_people_item">
+                                    <i t-attf-class="o_ct_dot {{ p.ghost ? 'o_ct_dot_ghost' : '' }}" t-attf-style="background: {{ p.color }}"/>
+                                    <span t-esc="p.label"/>
+                                    <b class="o_ct_mono" t-esc="p.count"/>
+                                </span>
+                            </t>
+                        </div>
+                        <p t-if="state.data.virtual" class="o_ct_note">No shift on the Planning this day: one virtual team per wing.</p>
+                        <div class="o_ct_h o_ct_gap"><i class="fa fa-map-o"/> Layer</div>
+                        <div class="o_ct_overlays">
+                            <t t-foreach="overlays" t-as="o" t-key="o.key">
+                                <button t-attf-class="o_ct_btn {{ state.overlay === o.key ? 'o_ct_on' : '' }}"
+                                        t-on-click="() => this.setOverlay(o.key)" t-esc="o.label"/>
+                            </t>
+                        </div>
+                        <button class="o_ct_why" t-on-click="() => this.state.whyOpen = !this.state.whyOpen">
+                            <i class="fa fa-info-circle"/> Why this view?
+                        </button>
+                        <p t-if="state.whyOpen" class="o_ct_whytext">Each bed shows its resident at the time on the timeline: before now the staff replay what was recorded, after now the rest of the day is projected with the staff on the Planning, and what nobody can reach in time turns red.</p>
+                    </section>
+
+                    <section class="o_ct_card o_ct_panel o_ct_rounds">
+                        <div class="o_ct_h">Rounds</div>
+                        <div class="o_ct_kpis o_ct_kpis4">
+                            <div class="o_ct_kpi"><span class="o_ct_kpi_label">Planned</span><span class="o_ct_mono o_ct_kpi_value" t-esc="v.stats.care.total"/></div>
+                            <div class="o_ct_kpi"><span class="o_ct_kpi_label">Due</span><span class="o_ct_mono o_ct_kpi_value" t-esc="v.stats.care.due"/></div>
+                            <div class="o_ct_kpi"><span class="o_ct_kpi_label">Done</span><span class="o_ct_mono o_ct_kpi_value" t-esc="v.stats.care.done"/></div>
+                            <div class="o_ct_kpi"><span class="o_ct_kpi_label">Not done</span><span class="o_ct_mono o_ct_kpi_value" t-esc="v.stats.care.notDone"/></div>
+                        </div>
+                        <div class="o_ct_round_list">
+                            <t t-foreach="v.rounds" t-as="round" t-key="round.code">
+                                <div t-attf-class="o_ct_round {{ round.current ? 'o_ct_round_now' : '' }}">
+                                    <div class="o_ct_round_head">
+                                        <span class="o_ct_round_name" t-esc="round.name"/>
+                                        <span class="o_ct_mono"><t t-esc="hhmm(round.start)"/>–<t t-esc="hhmm(round.end)"/></span>
+                                    </div>
+                                    <t t-foreach="round.rows" t-as="row" t-key="row.key">
+                                        <div class="o_ct_round_row">
+                                            <span class="o_ct_round_label"><i t-attf-class="o_ct_dot o_ct_crit_{{ row.key }}"/><t t-esc="row.label"/></span>
+                                            <span class="o_ct_bar"><span t-attf-style="width: {{ row.pct }}%"/></span>
+                                            <span t-attf-class="o_ct_mono o_ct_round_count {{ row.late ? 'o_ct_red' : '' }}"><t t-esc="row.done"/>/<t t-esc="row.total"/></span>
+                                        </div>
+                                    </t>
+                                </div>
+                            </t>
+                            <div t-if="!v.rounds.length" class="o_ct_empty">No care planned this day.</div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Right column -->
+                <div class="o_ct_rightcol">
+                    <button t-attf-class="o_ct_card o_ct_btn o_ct_findings_btn {{ v.urgent ? 'o_ct_findings_urgent' : '' }}"
+                            t-on-click="() => this.togglePanel('findings')">
+                        <i t-if="v.urgent" class="fa fa-exclamation-circle"/>
+                        <t t-esc="v.findingsLabel"/>
+                    </button>
+
+                    <div t-if="state.panel === 'findings'" class="o_ct_card o_ct_findings_list">
+                        <t t-foreach="v.findings" t-as="group" t-key="group.key">
+                            <div class="o_ct_group">
+                                <i t-attf-class="o_ct_dot o_ct_kind_{{ group.key }}"/>
+                                <span t-esc="group.label"/>
+                                <span class="o_ct_mono o_ct_muted" t-esc="group.items.length"/>
+                            </div>
+                            <t t-foreach="group.items" t-as="f" t-key="f.key">
+                                <button class="o_ct_finding" t-on-click="() => this.openFinding(f)">
+                                    <span class="o_ct_finding_title" t-esc="f.title"/>
+                                    <span t-if="f.detail" class="o_ct_finding_detail" t-esc="f.detail"/>
+                                </button>
+                            </t>
+                        </t>
+                        <div t-if="!v.findings.length" class="o_ct_empty">Nothing to review.</div>
+                    </div>
+
+                    <div t-if="state.panel === 'tower' and v.tower" class="o_ct_card o_ct_tower">
+                        <div class="o_ct_detail_head">
+                            <div class="o_ct_h"><i class="fa fa-th-list"/> Control tower <span class="o_ct_mono o_ct_muted" t-esc="hhmm(state.time)"/></div>
+                            <button class="o_ct_btn o_ct_icon" t-on-click="() => this.togglePanel('tower')" title="Close"><i class="fa fa-times"/></button>
+                        </div>
+                        <table class="o_ct_table">
+                            <thead>
+                                <tr><th>Sector</th><th>Care</th><th>Medicines</th><th>Team</th></tr>
+                            </thead>
+                            <tbody>
+                                <t t-foreach="v.tower" t-as="row" t-key="row.key">
+                                    <tr t-on-click="() => this.focusSector(row.id)">
+                                        <td>
+                                            <div class="o_ct_tower_name" t-esc="row.name"/>
+                                            <div class="o_ct_muted" t-esc="row.residentsLabel"/>
+                                        </td>
+                                        <td class="o_ct_mono">
+                                            <t t-esc="row.careDone"/>/<t t-esc="row.careAll"/>
+                                            <div t-if="row.careLate" class="o_ct_red" t-esc="row.careLateLabel"/>
+                                        </td>
+                                        <td class="o_ct_mono">
+                                            <t t-esc="row.doseDone"/>/<t t-esc="row.doseAll"/>
+                                            <div t-if="row.doseLate" class="o_ct_red" t-esc="row.doseLateLabel"/>
+                                        </td>
+                                        <td>
+                                            <span class="o_ct_staff">
+                                                <t t-foreach="row.staff" t-as="p" t-key="p.id">
+                                                    <span class="o_ct_staff_chip" t-attf-style="background: {{ p.color }}" t-att-title="p.name"
+                                                          t-esc="p.initials" t-on-click.stop="() => this.select({ kind: 'person', id: p.id }, true)"/>
+                                                </t>
+                                                <t t-foreach="row.openPosts" t-as="p" t-key="p.id">
+                                                    <span class="o_ct_staff_chip o_ct_staff_open" t-att-title="p.role"
+                                                          t-on-click.stop="() => this.select({ kind: 'person', id: p.id }, true)">?</span>
+                                                </t>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </t>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <t t-set="card" t-value="v.selected"/>
+                    <aside t-if="card and card.kind === 'room'" class="o_ct_card o_ct_detail">
+                        <div class="o_ct_detail_head">
+                            <div>
+                                <div class="o_ct_label">Room</div>
+                                <div class="o_ct_detail_title" t-esc="card.room.name"/>
+                                <div class="o_ct_detail_sub">
+                                    <t t-if="card.sector" t-esc="card.sector.name"/>
+                                    <t t-if="card.room.floor"> · <t t-esc="card.room.floor"/></t>
+                                    <t t-if="card.housekeeping"> · <t t-esc="card.housekeeping"/></t>
+                                </div>
+                            </div>
+                            <button class="o_ct_btn o_ct_icon" t-on-click="() => this.select(null)" title="Close"><i class="fa fa-times"/></button>
+                        </div>
+                        <t t-foreach="card.residents" t-as="resident" t-key="resident.id">
+                            <div class="o_ct_resident">
+                                <img class="o_ct_avatar" t-attf-src="/web/image/res.partner/{{ resident.id }}/avatar_128" alt=""/>
+                                <div class="o_ct_resident_body">
+                                    <button class="o_ct_link" t-on-click="() => this.openResident(resident.id)" t-esc="resident.name"/>
+                                    <div class="o_ct_detail_sub">
+                                        <i class="o_ct_dot" t-attf-style="background: {{ colors[resident.status] }}"/>
+                                        <t t-esc="resident.summary"/>
+                                    </div>
+                                </div>
+                                <span t-if="resident.falls" t-attf-class="o_ct_fall_badge {{ resident.fallToday ? 'o_ct_fall_today' : '' }}"
+                                      t-att-title="resident.fallsLabel"><i class="fa fa-exclamation-triangle"/> <t t-esc="resident.falls"/></span>
+                            </div>
+                            <ul class="o_ct_tasks">
+                                <t t-foreach="resident.items" t-as="item" t-key="item.key">
+                                    <li t-on-click="() => this.openItem(item)">
+                                        <span class="o_ct_mono o_ct_task_time" t-esc="item.clock"/>
+                                        <span class="o_ct_task_name">
+                                            <i t-attf-class="fa {{ kindIcons[item.kind] }} o_ct_kind_icon"/><t t-esc="item.name"/>
+                                            <small t-if="item.who" t-esc="item.who"/>
+                                        </span>
+                                        <span class="o_ct_chips">
+                                            <span t-if="item.forecast" class="o_ct_chip o_ct_chip_forecast">Forecast</span>
+                                            <span t-attf-class="o_ct_chip o_ct_chip_{{ item.status }}" t-esc="item.statusLabel"/>
+                                        </span>
+                                    </li>
+                                </t>
+                            </ul>
+                        </t>
+                        <div t-if="!card.residents.length" class="o_ct_empty">Free room.</div>
+                        <button class="o_ct_btn o_ct_wide" t-on-click="() => this.openRoom(card.room.id)">Open the room</button>
+                    </aside>
+
+                    <aside t-if="card and card.kind === 'person'" class="o_ct_card o_ct_detail">
+                        <div class="o_ct_detail_head">
+                            <div class="o_ct_person_head">
+                                <span t-if="card.person.open" class="o_ct_initials o_ct_initials_ghost">?</span>
+                                <span t-else="" class="o_ct_initials" t-attf-style="background: {{ card.color }}" t-esc="card.initials"/>
+                                <div>
+                                    <div class="o_ct_label">Staff</div>
+                                    <div class="o_ct_detail_title" t-esc="card.title"/>
+                                    <div class="o_ct_detail_sub" t-esc="card.role"/>
+                                </div>
+                            </div>
+                            <button class="o_ct_btn o_ct_icon" t-on-click="() => this.select(null)" title="Close"><i class="fa fa-times"/></button>
+                        </div>
+                        <div class="o_ct_activity">
+                            <i t-attf-class="o_ct_dot {{ card.person.open ? 'o_ct_dot_ghost' : '' }}" t-attf-style="background: {{ card.color }}"/>
+                            <t t-esc="card.activity"/>
+                        </div>
+                        <div class="o_ct_detail_actions">
+                            <button t-if="!card.person.open" class="o_ct_btn o_ct_outline" t-on-click="() => this.follow(card.person.id)">
+                                <i class="fa fa-crosshairs"/> Follow
+                            </button>
+                            <button t-if="card.record" class="o_ct_btn o_ct_outline" t-on-click="() => this.openRecord(card.record.model, card.record.id)">
+                                <i class="fa fa-calendar"/> Open the shift
+                            </button>
+                        </div>
+                        <div t-if="card.visits.length" class="o_ct_h o_ct_gap" t-esc="card.visitsLabel"/>
+                        <ul class="o_ct_tasks">
+                            <t t-foreach="card.visits" t-as="visit" t-key="visit.key">
+                                <li t-on-click="() => this.openItem(visit)">
+                                    <span class="o_ct_mono o_ct_task_time" t-esc="visit.clock"/>
+                                    <span class="o_ct_task_name">
+                                        <i t-attf-class="fa {{ kindIcons[visit.kind] }} o_ct_kind_icon"/><t t-esc="visit.name"/>
+                                        <small t-esc="visit.who"/>
+                                    </span>
+                                    <span class="o_ct_chips">
+                                        <span t-if="visit.forecast" class="o_ct_chip o_ct_chip_forecast">Forecast</span>
+                                        <span t-attf-class="o_ct_chip o_ct_chip_{{ visit.status }}" t-esc="visit.statusLabel"/>
+                                    </span>
+                                </li>
+                            </t>
+                        </ul>
+                        <div t-if="!card.visits.length and !card.person.open" class="o_ct_empty">No visit recorded or planned.</div>
+                    </aside>
+                </div>
+
+                <!-- Timeline -->
+                <footer class="o_ct_card o_ct_timeline">
+                    <div class="o_ct_controls">
+                        <button class="o_ct_btn o_ct_play" t-on-click="togglePlay">
+                            <i t-attf-class="fa {{ state.playing ? 'fa-pause' : 'fa-play' }}"/>
+                        </button>
+                        <button class="o_ct_btn o_ct_icon" t-on-click="rewind" title="Back to 06:00"><i class="fa fa-step-backward"/></button>
+                        <span class="o_ct_mono o_ct_clock" t-esc="hhmm(state.time, true)"/>
+                        <span t-if="v.forecast" class="o_ct_badge_forecast" title="After now, the day is projected with the staff on the Planning">Forecast</span>
+                        <button t-attf-class="o_ct_btn o_ct_live {{ state.live ? 'o_ct_live_on' : '' }}" t-on-click="goLive">
+                            <i class="o_ct_live_dot"/> Live
+                        </button>
+                        <span class="o_ct_spacer"/>
+                        <t t-foreach="speeds" t-as="speed" t-key="speed">
+                            <button t-attf-class="o_ct_btn o_ct_mono o_ct_speed {{ state.speed === speed ? 'o_ct_on' : '' }}"
+                                    t-on-click="() => this.setSpeed(speed)"><t t-esc="speed"/>×</button>
+                        </t>
+                    </div>
+                    <div class="o_ct_track" t-on-pointerdown="scrub">
+                        <div class="o_ct_track_bar">
+                            <t t-foreach="timeline.nights" t-as="night" t-key="night.key">
+                                <span class="o_ct_track_night" t-attf-style="left: {{ night.left }}%; width: {{ night.width }}%"/>
+                            </t>
+                            <span class="o_ct_track_fill" t-attf-style="width: {{ (state.time / 24) * 100 }}%"/>
+                            <span t-if="timeline.projection" class="o_ct_track_projection"
+                                  t-attf-style="left: {{ timeline.projection.left }}%; width: {{ timeline.projection.width }}%"/>
+                            <t t-foreach="timeline.marks" t-as="mark" t-key="mark.key">
+                                <i class="o_ct_track_task" t-attf-style="left: {{ mark.left }}%"/>
+                            </t>
+                            <span t-if="timeline.now !== null" class="o_ct_track_now" t-attf-style="left: {{ timeline.now }}%" title="Now"/>
+                            <span class="o_ct_track_head" t-attf-style="left: {{ (state.time / 24) * 100 }}%"/>
+                        </div>
+                        <div class="o_ct_periods">
+                            <t t-foreach="timeline.periods" t-as="period" t-key="period.key">
+                                <span t-attf-class="o_ct_period o_ct_period_{{ period.tone }}"
+                                      t-attf-style="left: {{ period.left }}%; width: {{ period.width }}%" t-att-title="period.name">
+                                    <t t-esc="period.name"/>
+                                </span>
+                            </t>
+                        </div>
+                        <div class="o_ct_track_labels o_ct_mono">
+                            <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span>
+                        </div>
+                    </div>
+                </footer>
+            </t>
+            <div t-if="state.loading" class="o_ct_loading"><i class="fa fa-circle-o-notch fa-spin"/></div>
+        </div>
+    </t>
+</templates>

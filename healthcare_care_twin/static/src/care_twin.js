@@ -1,0 +1,972 @@
+/** @odoo-module **/
+
+import { Component, markRaw, onMounted, onWillStart, onWillUnmount, useRef, useState } from "@odoo/owl";
+import { registry } from "@web/core/registry";
+import { useService } from "@web/core/utils/hooks";
+import { loadJS } from "@web/core/assets";
+import { _t } from "@web/core/l10n/translation";
+import { CareTwinScene } from "./care_twin_scene";
+import { initials } from "./care_twin_people";
+import {
+    STATUS_COLORS, FAMILY_COLORS, careStatus, doseStatus, residentStatus, roomHousekeeping, sunTimes, virtualStaff,
+} from "./care_twin_sim";
+
+const SPEEDS = [1, 6, 60, 240];
+const LIVE_REFRESH_MS = 60000;
+const TOUR_STOP_MS = 8000;
+const CRITICALITY_ORDER = ["critical", "high", "normal", "low"];
+const FAMILY_ORDER = [
+    "nurse", "care", "paramedical", "physician", "housekeeping", "technical",
+    "kitchen", "reception", "activity", "office", "other",
+];
+const KIND_ICONS = { care: "fa-heartbeat", dose: "fa-medkit", clean: "fa-tint" };
+const RECORD_MODELS = {
+    care: "healthcare.care.schedule",
+    dose: "healthcare.medication.administration",
+    clean: "healthcare.staff.task",
+};
+
+/** "07:30"; hours outside the day wrap (a night shift from 21:00 to 07:00). */
+function hhmm(hours, seconds = false) {
+    let total = Math.round(hours * 3600);
+    if (total < 0 || total > 86400) {
+        total = ((total % 86400) + 86400) % 86400;
+    }
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    return seconds ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(h)}:${pad(m)}`;
+}
+
+function shiftDay(day, delta) {
+    const d = new Date(`${day}T12:00:00`);
+    d.setDate(d.getDate() + delta);
+    return d.toISOString().slice(0, 10);
+}
+
+const hourOfDay = (h) => ((h % 24) + 24) % 24;
+const inPeriod = (p, h) => (p.start <= p.end ? h >= p.start && h < p.end : h >= p.start || h < p.end);
+
+function groupBy(list, key) {
+    const map = new Map();
+    for (const item of list) {
+        if (!map.has(item[key])) {
+            map.set(item[key], []);
+        }
+        map.get(item[key]).push(item);
+    }
+    return map;
+}
+
+export class CareTwin extends Component {
+    static template = "healthcare_care_twin.CareTwin";
+    static props = ["*"];
+
+    setup() {
+        this.orm = useService("orm");
+        this.action = useService("action");
+        this.viewport = useRef("viewport");
+        this.tooltip = useRef("tooltip");
+        this.speeds = SPEEDS;
+        this.colors = STATUS_COLORS;
+        this.kindIcons = KIND_ICONS;
+        this.hhmm = hhmm;
+        this.state = useState({
+            loading: true,
+            data: null,
+            day: false,
+            time: 8,
+            playing: false,
+            live: false,
+            speed: 6,
+            overlay: "none",
+            focus: "overview",
+            selection: null,
+            panel: false,
+            whyOpen: false,
+            touring: false,
+            version: 0,
+        });
+        this.time = 8;
+        this.people = new Map();
+
+        onWillStart(async () => {
+            await loadJS("/healthcare_care_twin/static/lib/three/three.min.js");
+            await this.load();
+        });
+        onMounted(() => {
+            this.scene = new CareTwinScene(this.viewport.el, {
+                onSelect: (pick) => this.select(pick),
+                onHover: (pick) => this.hover(pick),
+                onInteract: () => this.stopTour(),
+                labels: { zones: this.zoneLabels(), looseWing: _t("Other rooms") },
+            });
+            this.scene.onTick((dt) => this.tick(dt));
+            this._insets();
+            this.panelsObserver = new ResizeObserver(() => this._insets());
+            this.panelsObserver.observe(this.viewport.el);
+            this._build(this.state.data);
+        });
+        onWillUnmount(() => {
+            this.panelsObserver?.disconnect();
+            clearInterval(this.liveTimer);
+            clearTimeout(this.tourTimer);
+            this.scene?.dispose();
+        });
+    }
+
+    // ------------------------------------------------------------------ data
+
+    async fetch(day) {
+        const data = await this.orm.call("healthcare.care.twin", "get_twin_data", [], { day });
+        if (!data.staff.length) {
+            data.staff = virtualStaff(data, (wing) => (wing ? _t("%(wing)s team", { wing }) : _t("Night team")));
+            data.virtual = true;
+        }
+        data.sun = sunTimes(data.day);
+        data.fetchedAt = Date.now();
+        return markRaw(data);
+    }
+
+    async load(day = false) {
+        this.state.loading = true;
+        const data = await this.fetch(day);
+        this.stopTour();
+        this.hover(null);
+        const isToday = data.day === data.today;
+        Object.assign(this.state, { day: data.day, selection: null, live: isToday, playing: isToday });
+        if (isToday) {
+            this.state.speed = 1;
+        }
+        this.time = isToday && data.now !== false ? data.now : 8;
+        this.state.time = this.time;
+        this._index(data);
+        this.state.data = data;
+        if (this.scene) {
+            this._build(data);
+        }
+        this._armLiveRefresh();
+        this.state.loading = false;
+    }
+
+    /** Same day again, after a change made from the twin: keep time and view. */
+    async refresh() {
+        const data = await this.fetch(this.state.day);
+        if (this.state.live && data.now !== false) {
+            this.time = data.now;
+            this.state.time = this.time;
+        }
+        this._index(data);
+        this.state.data = data;
+        this._build(data);
+    }
+
+    _index(data) {
+        this.index = {
+            rooms: new Map(data.rooms.map((r) => [r.id, r])),
+            residents: new Map(data.residents.map((r) => [r.id, r])),
+            sectors: new Map(data.sectors.map((s) => [s.id, s])),
+            staff: new Map(data.staff.map((s) => [s.id, s])),
+            residentsByRoom: groupBy(data.residents, "room_id"),
+            tasksByResident: groupBy(data.tasks, "resident_id"),
+            dosesByResident: groupBy(data.doses, "resident_id"),
+            jobsByRoom: groupBy(data.housekeeping, "room_id"),
+            fallsByResident: groupBy(data.events.filter((e) => e.kind === "fall"), "resident_id"),
+        };
+        this.timeline = this._timeline(data);
+    }
+
+    _build(data) {
+        this.scene.build(data);
+        this.scene.setOverlay(this.state.overlay);
+        this.scene.setSelected(this.state.selection);
+        this.scene.setTime(this.time, true);
+        this.people = new Map(this.scene.plan.people.map((p) => [p.id, p]));
+        this.state.version++;
+    }
+
+    /** Tell the scene where the panels sit, so it frames what they leave free. */
+    _insets() {
+        const root = this.viewport.el?.parentElement;
+        if (!root || !this.scene) {
+            return;
+        }
+        const box = root.getBoundingClientRect();
+        const rect = (selector) => root.querySelector(selector)?.getBoundingClientRect();
+        const [top, left, right, bottom] = [".o_ct_top", ".o_ct_leftcol", ".o_ct_rightcol", ".o_ct_timeline"].map(rect);
+        this.scene.setInsets({
+            top: top ? Math.max(0, top.bottom - box.top) : 0,
+            left: left ? Math.max(0, left.right - box.left) : 0,
+            right: right ? Math.max(0, box.right - right.left) : 0,
+            bottom: bottom ? Math.max(0, box.bottom - bottom.top) : 0,
+        });
+    }
+
+    _armLiveRefresh() {
+        clearInterval(this.liveTimer);
+        if (this.state.live) {
+            this.liveTimer = setInterval(() => this.state.live && this.refresh(), LIVE_REFRESH_MS);
+        }
+    }
+
+    _timeline(data) {
+        const pct = (h) => Math.min(100, Math.max(0, (h / 24) * 100));
+        const periods = [];
+        data.periods.forEach((p, i) => {
+            const parts = p.start <= p.end ? [[p.start, p.end]] : [[p.start, 24], [0, p.end]];
+            for (const [a, b] of parts) {
+                periods.push({ key: `${i}-${a}`, name: p.name, left: pct(a), width: pct(b) - pct(a), tone: i % 2 });
+            }
+        });
+        const now = data.now !== false && data.now >= 0 && data.now <= 24 ? pct(data.now) : null;
+        const from = data.now === false ? null : Math.max(0, data.now);
+        return {
+            periods,
+            nights: [
+                { key: "dawn", left: 0, width: pct(data.sun.sunrise) },
+                { key: "dusk", left: pct(data.sun.sunset), width: 100 - pct(data.sun.sunset) },
+            ],
+            now,
+            projection: from !== null && from < 24 ? { left: pct(from), width: 100 - pct(from) } : null,
+            marks: data.tasks.filter((x) => x.start >= 0 && x.start <= 24).map((x) => ({ key: x.id, left: pct(x.start) })),
+        };
+    }
+
+    // ------------------------------------------------------------------ time
+
+    tick(dt) {
+        if (!this.state.playing) {
+            return;
+        }
+        let t = this.time + (dt * this.state.speed) / 3600;
+        if (t >= 24) {
+            t = 24;
+            this.state.playing = false;
+        }
+        this.setTime(t, true);
+    }
+
+    setTime(t, fromTick = false) {
+        this.time = Math.min(24, Math.max(0, t));
+        this.scene?.setTime(this.time);
+        // The panels follow at most ten times a second.
+        const shown = Math.floor(this.time * 36000);
+        if (!fromTick || shown !== this._shown) {
+            this._shown = shown;
+            this.state.time = this.time;
+        }
+    }
+
+    togglePlay() {
+        if (this.time >= 24) {
+            this.setTime(6);
+        }
+        this.state.playing = !this.state.playing;
+        if (!this.state.playing) {
+            this.state.live = false;
+        }
+    }
+
+    rewind() {
+        this.state.live = false;
+        this.setTime(6);
+    }
+
+    setSpeed(speed) {
+        this.state.speed = speed;
+        if (speed !== 1) {
+            this.state.live = false;
+        }
+    }
+
+    goLive() {
+        const data = this.state.data;
+        if (data.day !== data.today) {
+            this.load(data.today);
+            return;
+        }
+        Object.assign(this.state, { live: true, playing: true, speed: 1 });
+        if (data.now !== false) {
+            this.setTime(data.now + (Date.now() - data.fetchedAt) / 3.6e6);
+        }
+        this._armLiveRefresh();
+    }
+
+    scrub(ev) {
+        const bar = ev.currentTarget;
+        const move = (e) => {
+            const rect = bar.getBoundingClientRect();
+            const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+            this.state.live = false;
+            this.setTime(ratio * 24);
+        };
+        move(ev);
+        const up = () => {
+            window.removeEventListener("pointermove", move);
+            window.removeEventListener("pointerup", up);
+            window.removeEventListener("pointercancel", up);
+        };
+        if (ev.buttons !== 1) {
+            return; // a synthetic click: no drag to follow
+        }
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", up);
+    }
+
+    changeDay(delta) {
+        this.load(shiftDay(this.state.day, delta));
+    }
+
+    // ----------------------------------------------------------- navigation
+
+    setOverlay(key) {
+        this.state.overlay = key;
+        this.scene.setOverlay(key);
+    }
+
+    focusOverview() {
+        this.stopTour();
+        this.state.focus = "overview";
+        this.scene.focusOverview();
+    }
+
+    focusSector(sectorId) {
+        this.stopTour();
+        this.state.focus = sectorId;
+        this.scene.focusWing(sectorId);
+    }
+
+    focusZones() {
+        this.stopTour();
+        this.state.focus = "zones";
+        this.scene.focusZones();
+    }
+
+    togglePanel(name) {
+        this.state.panel = this.state.panel === name ? false : name;
+    }
+
+    select(pick, fly = false) {
+        this.state.selection = pick ? { kind: pick.kind, id: pick.id } : null;
+        if (pick && this.state.panel === "findings") {
+            this.state.panel = false;
+        }
+        this.scene.setSelected(this.state.selection);
+        if (pick && fly) {
+            this.stopTour();
+            if (pick.kind === "room") {
+                this.scene.focusRoom(pick.id);
+            } else {
+                this.scene.focusPerson(pick.id);
+            }
+        }
+    }
+
+    follow(personId) {
+        this.stopTour();
+        this.scene.focusPerson(personId);
+    }
+
+    openFinding(item) {
+        if (item.personId) {
+            this.select({ kind: "person", id: item.personId }, true);
+        } else if (item.roomId) {
+            this.select({ kind: "room", id: item.roomId }, true);
+        }
+    }
+
+    /** Camera tour: the whole house, each wing, the common building. */
+    toggleTour() {
+        if (this.state.touring) {
+            this.stopTour();
+            return;
+        }
+        const data = this.state.data;
+        const stops = [
+            ["overview", () => this.scene.focusOverview()],
+            ...data.sectors.map((s) => [s.id, () => this.scene.focusWing(s.id)]),
+            ["zones", () => this.scene.focusZones()],
+        ];
+        this.state.touring = true;
+        this.scene.autoOrbit = true;
+        let i = 0;
+        const next = () => {
+            const [focus, go] = stops[i % stops.length];
+            this.state.focus = focus;
+            go();
+            i++;
+            this.tourTimer = setTimeout(next, TOUR_STOP_MS);
+        };
+        next();
+        if (!this.state.playing) {
+            Object.assign(this.state, { playing: true, live: false, speed: Math.max(this.state.speed, 60) });
+        }
+    }
+
+    stopTour() {
+        if (!this.state.touring) {
+            return;
+        }
+        clearTimeout(this.tourTimer);
+        this.state.touring = false;
+        if (this.scene) {
+            this.scene.autoOrbit = false;
+        }
+    }
+
+    hover(pick) {
+        const el = this.tooltip.el;
+        if (!el) {
+            return;
+        }
+        if (!pick) {
+            el.style.display = "none";
+            this._hoverKey = null;
+            return;
+        }
+        const key = `${pick.kind}-${pick.id}-${Math.floor(this.time * 60)}`;
+        if (key !== this._hoverKey) {
+            this._hoverKey = key;
+            const lines = (pick.kind === "person" ? this.personLines(pick.id) : this.roomLines(pick.id)).filter(Boolean);
+            el.replaceChildren(...lines.map((text, i) => {
+                const line = document.createElement(i ? "span" : "strong");
+                line.textContent = text;
+                return line;
+            }));
+        }
+        el.style.display = "block";
+        el.style.transform = `translate(${Math.round(pick.x + 14)}px, ${Math.round(pick.y + 14)}px)`;
+    }
+
+    // ------------------------------------------------------------- records
+
+    openRecord(model, id) {
+        if (!model || !id) {
+            return;
+        }
+        this.action.doAction({
+            type: "ir.actions.act_window",
+            res_model: model,
+            res_id: id,
+            views: [[false, "form"]],
+            target: "new",
+        }, { onClose: () => this.refresh() });
+    }
+
+    openItem(item) {
+        this.openRecord(RECORD_MODELS[item.kind], item.id);
+    }
+
+    openResident(residentId) {
+        this.action.doAction({
+            type: "ir.actions.act_window",
+            res_model: "res.partner",
+            res_id: residentId,
+            views: [[false, "form"]],
+            target: "current",
+        });
+    }
+
+    openRoom(roomId) {
+        this.action.doAction({
+            type: "ir.actions.act_window",
+            res_model: "healthcare.room",
+            res_id: roomId,
+            views: [[false, "form"]],
+            target: "current",
+        });
+    }
+
+    // -------------------------------------------------------------- labels
+
+    zoneLabels() {
+        return {
+            reception: _t("Reception"),
+            office: _t("Administration"),
+            care_room: _t("Care room"),
+            paramedical: _t("Paramedical"),
+            activity: _t("Lounge"),
+            restaurant: _t("Restaurant"),
+            kitchen: _t("Kitchen"),
+            technical: _t("Technical"),
+        };
+    }
+
+    familyLabel(family) {
+        const labels = {
+            nurse: _t("Nurses"),
+            care: _t("Care assistants"),
+            paramedical: _t("Paramedical"),
+            physician: _t("Physicians"),
+            housekeeping: _t("Housekeeping"),
+            technical: _t("Technical"),
+            kitchen: _t("Kitchen"),
+            reception: _t("Reception"),
+            activity: _t("Activities"),
+            office: _t("Administration"),
+        };
+        return labels[family] || _t("Other staff");
+    }
+
+    statusLabel(status, kind = "care") {
+        if (kind === "clean" && status === "active") {
+            return _t("In progress");
+        }
+        return {
+            late: _t("Late"), active: _t("In care"), due: _t("Due now"), done: _t("Done"),
+            planned: _t("Planned"), not_done: _t("Not done"), closed: _t("Postponed"),
+        }[status] || "";
+    }
+
+    housekeepingLabel(state) {
+        return { to_clean: _t("To clean"), to_prepare: _t("To prepare"), in_progress: _t("Cleaning in progress") }[state] || "";
+    }
+
+    criticalityLabel(key) {
+        return { critical: _t("Critical"), high: _t("High"), normal: _t("Normal"), low: _t("Low") }[key];
+    }
+
+    roomName(roomId) {
+        return this.index.rooms.get(roomId)?.name || "";
+    }
+
+    residentName(residentId) {
+        return this.index.residents.get(residentId)?.name || "";
+    }
+
+    personRole(person) {
+        if (person.extra) {
+            return _t("No shift on the Planning");
+        }
+        return `${person.role || this.familyLabel(person.family)} · ${hhmm(person.start)}–${hhmm(person.end)}`;
+    }
+
+    visitText(visit) {
+        const room = this.roomName(visit.roomId);
+        if (visit.kind === "clean") {
+            return _t("Housekeeping, room %(room)s", { room });
+        }
+        const what = visit.kind === "dose" ? visit.item.name || _t("Medicine") : visit.item.name;
+        return _t("%(what)s for %(resident)s, room %(room)s", {
+            what, resident: this.residentName(visit.item.resident_id), room,
+        });
+    }
+
+    activityText(person) {
+        const activity = this.scene?.activity(person.id, this.time);
+        if (!activity) {
+            return "";
+        }
+        switch (activity.state) {
+            case "off":
+                return _t("Off duty");
+            case "open":
+                return _t("Post to fill");
+            case "home":
+                return activity.home.wing ? _t("At the nurse station") : _t("On duty");
+            case "walk":
+                return activity.visit ? _t("On the way: %(visit)s", { visit: this.visitText(activity.visit) }) : _t("Walking");
+            default:
+                return this.visitText(activity.visit);
+        }
+    }
+
+    personLines(personId) {
+        const person = this.people.get(personId);
+        if (!person) {
+            return [];
+        }
+        return [person.name || this.familyLabel(person.family), this.personRole(person), this.activityText(person)];
+    }
+
+    roomLines(roomId) {
+        const room = this.index.rooms.get(roomId);
+        if (!room) {
+            return [];
+        }
+        const residents = this.index.residentsByRoom.get(roomId) || [];
+        let late = 0;
+        for (const r of residents) {
+            late += (this.index.tasksByResident.get(r.id) || []).filter((x) => careStatus(x, this.time) === "late").length;
+            late += (this.index.dosesByResident.get(r.id) || []).filter((d) => doseStatus(d, this.time) === "late").length;
+        }
+        return [
+            _t("Room %(room)s", { room: room.name }),
+            residents.map((r) => r.name).join(" · ") || _t("Free room."),
+            late ? _t("%(count)s late", { count: late }) : "",
+        ];
+    }
+
+    // ------------------------------------------------------------- read-outs
+
+    get statusLegend() {
+        return [
+            { key: "late", label: _t("To handle") },
+            { key: "active", label: _t("In care") },
+            { key: "due", label: _t("Due now") },
+            { key: "done", label: _t("Done") },
+        ];
+    }
+
+    get overlays() {
+        return [
+            { key: "none", label: _t("None") },
+            { key: "load", label: _t("Care load") },
+            { key: "late", label: _t("Late care") },
+            { key: "doses", label: _t("Medicines") },
+            { key: "housekeeping", label: _t("Housekeeping") },
+            { key: "falls", label: _t("Falls (30 d)") },
+        ];
+    }
+
+    get dayLabel() {
+        const d = new Date(`${this.state.day}T12:00:00`);
+        return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    }
+
+    /** Everything the panels show at the time on the timeline, once per render. */
+    get view() {
+        const data = this.state.data;
+        const t = this.state.time;
+        const stats = this.stats(t);
+        const findings = this.findings(t);
+        const count = findings.reduce((n, g) => n + g.items.length, 0);
+        return {
+            stats,
+            findings,
+            urgent: findings.find((g) => g.key === "late")?.items.length || 0,
+            findingsLabel: _t("Review %(count)s findings", { count }),
+            people: this.peopleLegend(t),
+            rounds: this.rounds(t),
+            tower: this.state.panel === "tower" ? this.tower(t) : null,
+            selected: this.selectedCard(t),
+            forecast: data.now !== false && t > data.now + 1 / 60,
+            subtitle: _t("%(house)s · %(rooms)s rooms · %(residents)s residents", {
+                house: data.company, rooms: data.rooms.length, residents: stats.residents,
+            }),
+            teamLabel: _t("Team at %(time)s", { time: hhmm(t) }),
+        };
+    }
+
+    stats(t) {
+        const data = this.state.data;
+        const care = { total: 0, done: 0, late: 0, due: 0, notDone: 0, minutesDone: 0, minutesAll: 0 };
+        for (const task of data.tasks) {
+            const s = careStatus(task, t);
+            if (s === "closed") {
+                continue;
+            }
+            care.total++;
+            care.minutesAll += task.minutes;
+            if (s === "done") {
+                care.done++;
+                care.minutesDone += task.minutes;
+            } else if (s === "late") {
+                care.late++;
+            } else if (s === "not_done") {
+                care.notDone++;
+            } else if (s === "due" || s === "active") {
+                care.due++;
+            }
+        }
+        const doses = { total: data.doses.length, done: 0, late: 0 };
+        for (const dose of data.doses) {
+            const s = doseStatus(dose, t);
+            if (s === "done") {
+                doses.done++;
+            } else if (s === "late") {
+                doses.late++;
+            }
+        }
+        let present = 0;
+        let open = 0;
+        for (const s of data.staff) {
+            if (s.start <= t && t < s.end) {
+                if (s.open) {
+                    open++;
+                } else {
+                    present++;
+                }
+            }
+        }
+        return {
+            care, doses, present, open,
+            late: care.late + doses.late,
+            falls: data.events.filter((e) => e.kind === "fall" && e.time <= t).length,
+            residents: data.residents.filter((r) => !r.away).length,
+            away: data.residents.filter((r) => r.away).length,
+        };
+    }
+
+    peopleLegend(t) {
+        const data = this.state.data;
+        const counts = new Map();
+        const families = new Set();
+        let open = 0;
+        for (const s of data.staff) {
+            const on = s.start <= t && t < s.end;
+            if (s.open) {
+                open += on ? 1 : 0;
+            } else {
+                families.add(s.family);
+                if (on) {
+                    counts.set(s.family, (counts.get(s.family) || 0) + 1);
+                }
+            }
+        }
+        const rows = FAMILY_ORDER.filter((f) => families.has(f)).map((f) => ({
+            key: f, label: this.familyLabel(f), color: FAMILY_COLORS[f], count: counts.get(f) || 0,
+        }));
+        if (data.staff.some((s) => s.open)) {
+            rows.push({ key: "open", label: _t("Posts to fill"), color: "#ffffff", count: open, ghost: true });
+        }
+        return rows;
+    }
+
+    rounds(t) {
+        const data = this.state.data;
+        const share = (items, status) => {
+            let done = 0;
+            let late = 0;
+            for (const x of items) {
+                const s = status(x, t);
+                if (s === "done" || s === "not_done") {
+                    done++;
+                } else if (s === "late") {
+                    late++;
+                }
+            }
+            return { total: items.length, done, late, pct: items.length ? Math.round((done / items.length) * 100) : 0 };
+        };
+        const rounds = data.periods.filter((p) => p.code !== "test").map((p) => {
+            const tasks = data.tasks.filter((x) => x.state !== "postponed"
+                && (x.period ? x.period === p.code : inPeriod(p, hourOfDay(x.start))));
+            const rows = CRITICALITY_ORDER.map((c) => ({
+                key: c, label: this.criticalityLabel(c), ...share(tasks.filter((x) => x.criticality === c), careStatus),
+            })).filter((r) => r.total);
+            const doses = data.doses.filter((d) => inPeriod(p, hourOfDay(d.time)));
+            if (doses.length) {
+                rows.push({ key: "doses", label: _t("Medicines"), ...share(doses, doseStatus) });
+            }
+            return {
+                ...p, rows, size: tasks.length + doses.length,
+                started: p.start <= p.end ? t >= p.start : true, current: inPeriod(p, t),
+            };
+        }).filter((r) => r.size);
+        const shown = rounds.filter((r) => r.started || r.current);
+        return (shown.length ? shown : rounds).sort((a, b) => b.start - a.start);
+    }
+
+    findings(t) {
+        const data = this.state.data;
+        const order = { critical: 0, high: 1, normal: 2, low: 3 };
+        const planned = (time, roomId) => _t("Planned at %(time)s, room %(room)s", { time: hhmm(time), room: this.roomName(roomId) });
+        const careItem = (task, kind) => ({
+            key: `${kind}-c${task.id}`, kind, roomId: task.room_id, time: task.start,
+            title: `${task.name} · ${this.residentName(task.resident_id)}`, detail: planned(task.start, task.room_id),
+        });
+        const doseItem = (dose, kind) => ({
+            key: `${kind}-d${dose.id}`, kind, roomId: dose.room_id, time: dose.time,
+            title: `${dose.name || _t("Medicine")} · ${this.residentName(dose.resident_id)}`, detail: planned(dose.time, dose.room_id),
+        });
+
+        const late = [
+            ...data.tasks.filter((x) => careStatus(x, t) === "late")
+                .sort((a, b) => order[a.criticality] - order[b.criticality] || a.start - b.start)
+                .map((x) => careItem(x, "late")),
+            ...data.doses.filter((d) => doseStatus(d, t) === "late").sort((a, b) => a.time - b.time).map((d) => doseItem(d, "late")),
+        ];
+
+        // What the staff on shift cannot reach in time, from now on.
+        const forecast = [];
+        if (data.now !== false && data.now < 24) {
+            for (const task of data.tasks) {
+                if ((task.state === "planned" || task.state === "in_progress") && !task.sim
+                        && task.end > data.now && careStatus(task, t) !== "late") {
+                    forecast.push(careItem(task, "forecast"));
+                }
+            }
+            for (const dose of data.doses) {
+                if (dose.status === "due" && !dose.sim && dose.time + 1 > data.now && doseStatus(dose, t) !== "late") {
+                    forecast.push(doseItem(dose, "forecast"));
+                }
+            }
+            forecast.sort((a, b) => a.time - b.time);
+        }
+
+        const falls = data.events.filter((e) => e.kind === "fall" && e.time >= 0 && e.time <= t).map((e) => {
+            const resident = this.index.residents.get(e.resident_id);
+            return {
+                key: `f${e.id}`, kind: "fall", roomId: resident?.room_id,
+                title: _t("Fall · %(resident)s", { resident: resident?.name || "" }),
+                detail: [_t("At %(time)s, room %(room)s", { time: hhmm(e.time), room: this.roomName(resident?.room_id) }), e.label]
+                    .filter(Boolean).join(" · "),
+            };
+        });
+
+        const open = data.staff.filter((s) => s.open && s.start <= t && t < s.end).map((s) => ({
+            key: `o${s.id}`, kind: "open", personId: s.id,
+            title: _t("Post to fill: %(role)s", { role: s.role || this.familyLabel(s.family) }),
+            detail: [`${hhmm(s.start)}–${hhmm(s.end)}`, this.index.sectors.get(s.sector_id)?.name].filter(Boolean).join(" · "),
+        }));
+
+        const away = data.residents.filter((r) => r.away).map((r) => ({
+            key: `a${r.id}`, kind: "away", roomId: r.room_id, title: r.name,
+            detail: _t("In hospital, room %(room)s", { room: this.roomName(r.room_id) }),
+        }));
+
+        const clean = [];
+        for (const room of data.rooms) {
+            const state = roomHousekeeping(room, this.index.jobsByRoom.get(room.id) || [], t);
+            if (state === "to_clean" || state === "to_prepare") {
+                clean.push({
+                    key: `h${room.id}`, kind: "clean", roomId: room.id,
+                    title: _t("Room %(room)s", { room: room.name }), detail: this.housekeepingLabel(state),
+                });
+            }
+        }
+
+        return [
+            { key: "late", label: _t("To handle now"), items: late },
+            { key: "forecast", label: _t("Nobody free in time (forecast)"), items: forecast },
+            { key: "fall", label: _t("Falls today"), items: falls },
+            { key: "open", label: _t("Posts to fill"), items: open },
+            { key: "away", label: _t("In hospital"), items: away },
+            { key: "clean", label: _t("Rooms to clean or prepare"), items: clean },
+        ].filter((g) => g.items.length);
+    }
+
+    /** One line per sector: care, medicines and team at the time shown. */
+    tower(t) {
+        const data = this.state.data;
+        const wings = data.sectors.map((s) => ({ id: s.id, key: `sector-${s.id}`, name: s.name }));
+        if (data.rooms.some((r) => !r.sector_id)) {
+            wings.push({ id: false, key: "sector-none", name: _t("Other rooms") });
+        }
+        const people = [...this.people.values()];
+        return wings.map((w) => {
+            const roomIds = new Set(data.rooms.filter((r) => (r.sector_id || false) === w.id).map((r) => r.id));
+            const residents = data.residents.filter((r) => roomIds.has(r.room_id));
+            const ids = new Set(residents.map((r) => r.id));
+            const care = { done: 0, all: 0, late: 0 };
+            for (const task of data.tasks) {
+                if (ids.has(task.resident_id)) {
+                    const s = careStatus(task, t);
+                    if (s !== "closed") {
+                        care.all++;
+                        care.done += s === "done" || s === "not_done" ? 1 : 0;
+                        care.late += s === "late" ? 1 : 0;
+                    }
+                }
+            }
+            const doses = { done: 0, all: 0, late: 0 };
+            for (const dose of data.doses) {
+                if (ids.has(dose.resident_id)) {
+                    const s = doseStatus(dose, t);
+                    doses.all++;
+                    doses.done += s === "done" || s === "not_done" ? 1 : 0;
+                    doses.late += s === "late" ? 1 : 0;
+                }
+            }
+            const onShift = (p) => p.start <= t && t < p.end;
+            const ofWing = (p) => (w.id ? p.sectorId === w.id : false) || (!p.sectorId && p.homeWing === w.key);
+            const staff = people.filter((p) => !p.open && onShift(p) && ofWing(p)).map((p) => ({
+                id: p.id, name: p.name, initials: initials(p.name), color: FAMILY_COLORS[p.family] || FAMILY_COLORS.other,
+            }));
+            const openPosts = people.filter((p) => p.open && onShift(p) && w.id && p.sectorId === w.id)
+                .map((p) => ({ id: p.id, role: p.role || this.familyLabel(p.family) }));
+            return {
+                ...w,
+                residentsLabel: _t("%(count)s residents", { count: residents.filter((r) => !r.away).length }),
+                careDone: care.done, careAll: care.all, careLate: care.late,
+                careLateLabel: _t("%(count)s late", { count: care.late }),
+                doseDone: doses.done, doseAll: doses.all, doseLate: doses.late,
+                doseLateLabel: _t("%(count)s late", { count: doses.late }),
+                staff, openPosts,
+            };
+        }).filter((row) => row.careAll || row.doseAll || row.staff.length || row.openPosts.length || row.residentsLabel);
+    }
+
+    selectedCard(t) {
+        const selection = this.state.selection;
+        if (!selection) {
+            return null;
+        }
+        return selection.kind === "room" ? this.roomCard(selection.id, t) : this.personCard(selection.id, t);
+    }
+
+    roomCard(roomId, t) {
+        const room = this.index.rooms.get(roomId);
+        if (!room) {
+            return null;
+        }
+        const who = (item) => (item.sim ? this.people.get(item.sim.personId)?.name || "" : "");
+        const residents = (this.index.residentsByRoom.get(roomId) || []).map((r) => {
+            const tasks = this.index.tasksByResident.get(r.id) || [];
+            const doses = this.index.dosesByResident.get(r.id) || [];
+            const items = [
+                ...tasks.map((x) => ({ kind: "care", id: x.id, time: x.start, name: x.name, status: careStatus(x, t), item: x })),
+                ...doses.map((d) => ({ kind: "dose", id: d.id, time: d.time, name: d.name || _t("Medicine"), status: doseStatus(d, t), item: d })),
+            ].filter((x) => x.status !== "closed").sort((a, b) => a.time - b.time).map((x) => ({
+                key: `${x.kind}-${x.id}`, kind: x.kind, id: x.id, name: x.name, clock: hhmm(x.time),
+                status: x.status, statusLabel: this.statusLabel(x.status), who: who(x.item),
+                forecast: Boolean(x.item.sim && x.item.sim.projected),
+            }));
+            const falls = (this.index.fallsByResident.get(r.id) || []).filter((e) => e.time <= t);
+            const summary = r.away
+                ? _t("In hospital")
+                : [_t("%(count)s care today", { count: tasks.length }), doses.length ? _t("%(count)s medicines", { count: doses.length }) : ""]
+                    .filter(Boolean).join(" · ");
+            return {
+                ...r, items, summary,
+                status: r.away ? "none" : residentStatus(tasks, doses, t),
+                falls: falls.length,
+                fallToday: falls.some((e) => e.time >= 0),
+                fallsLabel: _t("%(count)s falls in 30 days", { count: falls.length }),
+            };
+        });
+        const state = roomHousekeeping(room, this.index.jobsByRoom.get(roomId) || [], t);
+        return {
+            kind: "room", room, residents,
+            sector: this.index.sectors.get(room.sector_id),
+            housekeeping: state === "ready" ? "" : this.housekeepingLabel(state),
+        };
+    }
+
+    personCard(personId, t) {
+        const person = this.people.get(personId);
+        if (!person) {
+            return null;
+        }
+        const staff = this.index.staff.get(personId);
+        const visits = person.visits.map((v, i) => {
+            const status = v.kind === "care" ? careStatus(v.item, t)
+                : v.kind === "dose" ? doseStatus(v.item, t)
+                : t >= v.end ? "done" : t >= v.start ? "active" : "planned";
+            const room = this.roomName(v.roomId);
+            return {
+                key: `${i}`, kind: v.kind, id: v.item.id, clock: hhmm(v.start), status,
+                statusLabel: this.statusLabel(status, v.kind), forecast: v.projected,
+                name: v.kind === "clean" ? _t("Housekeeping") : v.kind === "dose" ? v.item.name || _t("Medicine") : v.item.name,
+                who: v.kind === "clean"
+                    ? _t("Room %(room)s", { room })
+                    : `${this.residentName(v.item.resident_id)} · ${_t("Room %(room)s", { room })}`,
+            };
+        });
+        const done = visits.filter((v) => v.status === "done" || v.status === "not_done").length;
+        return {
+            kind: "person", person, visits,
+            title: person.name || this.familyLabel(person.family),
+            color: FAMILY_COLORS[person.family] || FAMILY_COLORS.other,
+            initials: initials(person.name),
+            role: this.personRole(person),
+            activity: this.activityText(person),
+            visitsLabel: _t("%(done)s of %(count)s visits done", { done, count: visits.length }),
+            record: staff && staff.model ? { model: staff.model, id: staff.res_id } : null,
+        };
+    }
+}
+
+registry.category("actions").add("healthcare_care_twin.care_twin", CareTwin);

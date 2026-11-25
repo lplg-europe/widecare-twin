@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <defs>
+    <linearGradient id="ct-gradient" gradientUnits="userSpaceOnUse" x1="169" y1="26" x2="29" y2="166">
+      <stop offset="0" stop-color="#16C5D4"/>
+      <stop offset="1" stop-color="#0F43FF"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#ct-gradient)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <!-- The digital twin, dashed, behind the house: one path per side so each ends on a dash. -->
+    <path d="M95.5 57.6 L122 34" pathLength="1.4" stroke-dasharray="0.4 0.6"/>
+    <path d="M122 34 L176 82" pathLength="3.4" stroke-dasharray="0.4 0.6"/>
+    <path d="M160 68 V142" pathLength="3.4" stroke-dasharray="0.4 0.6"/>
+    <path d="M160 142 H128" pathLength="1.4" stroke-dasharray="0.4 0.6"/>
+    <!-- The house and its care pulse. -->
+    <path d="M24 106 L78 58 L132 106"/>
+    <path d="M40 92 V166 H116 V92"/>
+    <path d="M54 130 H65 L71 114 L81 145 L88 122 L93 130 H102"/>
+  </g>
+</svg>

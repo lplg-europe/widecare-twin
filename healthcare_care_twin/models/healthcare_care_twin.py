@@ -1,0 +1,194 @@
+# -*- coding: utf-8 -*-
+# Part of LPLG. See LICENSE file for full copyright and licensing details.
+"""Data of the care twin: the house drawn in 3D, replaying one day of care.
+
+One call returns everything the screen needs for a day: the sectors and their
+rooms, the residents in their beds, the care tasks and the medicine doses of
+the day with their times and outcome, the housekeeping still owed, and what
+the optional bricks add through the hooks below (the staff on shift from the
+Planning, the falls from the geriatric registers). The screen computes the
+state at any minute of the day itself, so the timeline scrubs without asking
+the server again.
+
+Every read goes through the user's own rights and record rules: a carer
+limited to a sector sees the rooms and the care of that sector only, and a
+brick the user may not read is left out instead of failing the screen.
+"""
+from datetime import datetime, time, timedelta
+
+import pytz
+
+from odoo import api, fields, models
+
+from odoo.addons.healthcare_medical.models.healthcare_care_catalog import house_timezone
+
+# A care with no duration still takes a carer to the room for a while.
+DEFAULT_CARE_MINUTES = 15
+
+
+class HealthcareCareTwin(models.AbstractModel):
+    _name = 'healthcare.care.twin'
+    _description = 'Explorer'
+
+    @api.model
+    def _twin_hour(self, value, day_start_utc, tz):
+        """Hours since the local midnight of the day shown.
+
+        Below 0 for the days before, above 24 for the days after: the screen
+        reads a fall of last week and the night shift ending tomorrow on the
+        same axis."""
+        if not value:
+            return False
+        local = pytz.utc.localize(value).astimezone(tz)
+        midnight = pytz.utc.localize(day_start_utc).astimezone(tz)
+        return round((local - midnight).total_seconds() / 3600.0, 4)
+
+    @api.model
+    def get_twin_data(self, day=False):
+        tz = house_timezone(self.env)
+        day = fields.Date.to_date(day) if day else fields.Date.context_today(self)
+        start = tz.localize(datetime.combine(day, time.min))
+        end = start + timedelta(days=1)
+        start_utc = start.astimezone(pytz.utc).replace(tzinfo=None)
+        end_utc = end.astimezone(pytz.utc).replace(tzinfo=None)
+
+        rooms = self.env['healthcare.room'].search([('is_dummy_room', '=', False)])
+        sectors = rooms.sector_id.sorted(lambda s: (s.sequence, s.id))
+        residents = self.env['res.partner'].search([('current_room_id', 'in', rooms.ids)])
+        tasks = self.env['healthcare.care.schedule'].search([
+            ('scheduled_datetime', '>=', start_utc),
+            ('scheduled_datetime', '<', end_utc),
+            ('state', '!=', 'cancelled'),
+            ('resident_id', 'in', residents.ids),
+        ], order='scheduled_datetime, id')
+        doses = self._twin_doses(residents, start_utc, end_utc)
+        housekeeping = self._twin_housekeeping(rooms, start_utc, end_utc, tz)
+        users = (tasks.assigned_user_id | tasks.performed_by
+                 | doses.mapped('administered_by')
+                 | self.env['res.users'].browse({h['user_id'] for h in housekeeping if h['user_id']}))
+
+        def hour(value):
+            return self._twin_hour(value, start_utc, tz)
+
+        def task_data(task):
+            begin = hour(task.scheduled_datetime)
+            minutes = (task.duration or 0) * 60 or DEFAULT_CARE_MINUTES
+            finish = (hour(task.end_datetime) if task.end_datetime else False) \
+                or begin + minutes / 60.0
+            return {
+                'id': task.id,
+                'name': task.care_type_id.display_name or task.name or '',
+                'resident_id': task.resident_id.id,
+                'room_id': task.resident_id.current_room_id.id,
+                'start': begin,
+                'end': max(finish, begin + 5 / 60.0),
+                'minutes': round(minutes),
+                'state': task.state,
+                'criticality': task.criticality,
+                'period': task.period_id.code or False,
+                'user_id': (task.performed_by or task.assigned_user_id).id or False,
+                'performed_at': hour(task.performed_at),
+            }
+
+        return {
+            'day': fields.Date.to_string(day),
+            'today': fields.Date.to_string(fields.Date.context_today(self)),
+            'now': hour(fields.Datetime.now()),
+            'company': self.env.company.name,
+            'sectors': [{
+                'id': s.id, 'name': s.display_name, 'code': s.code or '',
+            } for s in sectors],
+            'rooms': [{
+                'id': r.id,
+                'name': r.name,
+                'sector_id': r.sector_id.id or False,
+                'floor': r.floor or '',
+                'capacity': max(r.capacity, 1),
+                'state': r.state,
+                'housekeeping': r.housekeeping_state,
+            } for r in rooms.sorted(lambda r: (r.floor or '', r.name or ''))],
+            'residents': [{
+                'id': p.id,
+                'name': p.display_name,
+                'room_id': p.current_room_id.id,
+                'bed': p.current_bed_letter or '',
+                'away': bool(p.is_hospitalized),
+                'dependency': p.current_dependency_category or '',
+                'scale': p.current_dependency_scale or '',
+            } for p in residents],
+            'tasks': [task_data(t) for t in tasks],
+            'doses': [{
+                'id': d.id,
+                'name': d.medication_id.display_name or '',
+                'resident_id': d.resident_id.id,
+                'room_id': d.resident_id.current_room_id.id,
+                'time': hour(d.handed_at if d.status == 'handed' and d.handed_at else d.datetime),
+                'status': d.status,
+                'user_id': d.administered_by.id or False,
+                'prn': d.is_prn,
+            } for d in doses],
+            'housekeeping': housekeeping,
+            'users': [{'id': u.id, 'name': u.name} for u in users],
+            'staff': self._twin_staff(start_utc, end_utc, tz),
+            'events': self._twin_events(residents, start_utc, end_utc, tz),
+            'periods': [{
+                'code': p.code, 'name': p.display_name,
+                'start': p.start_hour, 'end': p.end_hour,
+            } for p in self.env['healthcare.care.period'].search([], order='sequence, start_hour')],
+        }
+
+    @api.model
+    def _twin_doses(self, residents, start_utc, end_utc):
+        Dose = self.env['healthcare.medication.administration']
+        if not Dose.has_access('read'):
+            return Dose
+        return Dose.search([
+            ('resident_id', 'in', residents.ids),
+            ('datetime', '>=', start_utc),
+            ('datetime', '<', end_utc),
+        ], order='datetime, id')
+
+    @api.model
+    def _twin_housekeeping(self, rooms, start_utc, end_utc, tz):
+        """The housekeeping still owed, and what was done during the day."""
+        Task = self.env['healthcare.staff.task']
+        if not Task.has_access('read'):
+            return []
+        tasks = Task.search([
+            ('category', '=', 'housekeeping'),
+            ('room_id', 'in', rooms.ids),
+            '|', ('state', 'in', ('todo', 'in_progress')),
+            '&', ('done_at', '>=', start_utc), ('done_at', '<', end_utc),
+        ])
+        return [{
+            'id': t.id,
+            'room_id': t.room_id.id,
+            'state': t.state,
+            'stage': t.housekeeping_stage or False,
+            'done_at': self._twin_hour(t.done_at, start_utc, tz),
+            'user_id': t.done_by.id or False,
+        } for t in tasks]
+
+    @api.model
+    def _twin_staff(self, start_utc, end_utc, tz):
+        """The shifts of the day — HOOK.
+
+        Each shift: ``{id, name, user_id, role, family, start, end,
+        sector_id, open, model, res_id}``; ``family`` groups the roles the
+        screen draws alike (nurse, care, paramedical, physician,
+        housekeeping, technical, kitchen, reception, activity, office,
+        other), ``open`` marks a shift nobody holds, ``model``/``res_id``
+        the record the screen opens. Empty here: the Planning answers
+        through healthcare_care_twin_planning; with no shift at all, the
+        screen draws one virtual team per wing."""
+        return []
+
+    @api.model
+    def _twin_events(self, residents, start_utc, end_utc, tz):
+        """Dated events on residents (falls…) — HOOK.
+
+        Each event: ``{kind, id, resident_id, time, model, label}`` with
+        ``time`` in hours since the day's midnight, negative for the days
+        before. Empty here: the geriatric registers answer through
+        resthome_geriatric_care_twin."""
+        return []

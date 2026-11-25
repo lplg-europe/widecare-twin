@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_care_twin" model="ir.actions.client">
+        <field name="name">Explorer</field>
+        <field name="tag">healthcare_care_twin.care_twin</field>
+    </record>
+
+    <!-- An app of its own, next to Nursing Care and Care Tasks, for the same users. -->
+    <menuitem id="menu_care_twin"
+              name="Explorer"
+              web_icon="healthcare_care_twin,static/description/icon.svg"
+              groups="healthcare_medical.group_resthome_medical_user"
+              action="action_care_twin"
+              sequence="5"/>
+</odoo>

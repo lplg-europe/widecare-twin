@@ -1,0 +1,24 @@
+# -*- coding: utf-8 -*-
+# Part of LPLG. See LICENSE file for full copyright and licensing details.
+{
+    # Deployment: COMMUNITY — glue, installed with both bricks.
+    'name': 'Healthcare - Explorer and Planning',
+    'version': '19.0.0.1.0',
+    'category': 'Healthcare',
+    'summary': 'The staff on shift walk the Explorer, open shifts included',
+    'description': """
+Glue module (auto-installed).
+
+Hands the Explorer the confirmed shifts of the day: who is on shift, in
+which role, from when to when; a shift nobody holds shows as an open post.
+The Explorer draws them, sends the care and the medicine rounds to the carers on
+shift and projects the rest of the day with them.
+    """,
+    'author': 'LPLG',
+    'website': 'https://lplg.eu',
+    'license': 'LGPL-3',
+    'depends': ['healthcare_care_twin', 'healthcare_planning'],
+    'installable': True,
+    'auto_install': True,
+    'application': False,
+}
