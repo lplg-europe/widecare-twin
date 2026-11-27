@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-# Part of LPLG. See LICENSE file for full copyright and licensing details.
+# Part of LPLG SRL. See LICENSE file for full copyright and licensing details.
 {
     # Deployment: COMMUNITY — care-staff DB.
     'name': 'Explorateur',
-    'version': '19.0.0.6.0',
+    'version': '19.0.0.7.0',
     'category': 'Healthcare',
     'summary': "La maison en 3D qui rejoue les soins de la journée, chambre par chambre",
     'description': """
@@ -26,10 +26,10 @@ registers. A click opens the resident, the care, the dose or the shift.
 three.js r159 (MIT) ships in static/lib and is loaded only when the screen
 opens.
     """,
-    'author': 'LPLG',
-    'website': 'https://lplg.eu',
+    'author': 'LPLG SRL',
+    'website': 'https://github.com/lplg-europe/widecare-twin',
     'license': 'LGPL-3',
-    'depends': ['healthcare_medical_accommodation'],
+    'depends': ['healthcare_medical_accommodation', 'healthcare_building'],
     'data': [
         'views/care_twin_views.xml',
     ],

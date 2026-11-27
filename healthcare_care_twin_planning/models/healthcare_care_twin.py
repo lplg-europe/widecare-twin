@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Part of LPLG. See LICENSE file for full copyright and licensing details.
+# Part of LPLG SRL. See LICENSE file for full copyright and licensing details.
 from odoo import api, models
 
 # How the twin draws a role. The codes are the same in every database

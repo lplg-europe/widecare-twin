@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Part of LPLG. See LICENSE file for full copyright and licensing details.
+# Part of LPLG SRL. See LICENSE file for full copyright and licensing details.
 """Where the Explorer draws each building, each room, the car park and the walkway.
 
 The Explorer lays the house out by itself. Its edit mode lets a manager move a

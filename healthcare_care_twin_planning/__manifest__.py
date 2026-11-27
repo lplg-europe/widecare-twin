@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-# Part of LPLG. See LICENSE file for full copyright and licensing details.
+# Part of LPLG SRL. See LICENSE file for full copyright and licensing details.
 {
     # Deployment: COMMUNITY — glue, installed with both bricks.
     'name': 'Healthcare - Explorer and Planning',
-    'version': '19.0.0.1.0',
+    'version': '19.0.0.1.1',
     'category': 'Healthcare',
     'summary': 'The staff on shift walk the Explorer, open shifts included',
     'description': """
@@ -14,8 +14,8 @@ which role, from when to when; a shift nobody holds shows as an open post.
 The Explorer draws them, sends the care and the medicine rounds to the carers on
 shift and projects the rest of the day with them.
     """,
-    'author': 'LPLG',
-    'website': 'https://lplg.eu',
+    'author': 'LPLG SRL',
+    'website': 'https://github.com/lplg-europe/widecare-twin',
     'license': 'LGPL-3',
     'depends': ['healthcare_care_twin', 'healthcare_planning'],
     'installable': True,

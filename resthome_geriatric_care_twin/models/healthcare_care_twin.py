@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Part of LPLG. See LICENSE file for full copyright and licensing details.
+# Part of LPLG SRL. See LICENSE file for full copyright and licensing details.
 from datetime import timedelta
 
 from odoo import api, models

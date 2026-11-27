@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Part of LPLG. See LICENSE file for full copyright and licensing details.
+# Part of LPLG SRL. See LICENSE file for full copyright and licensing details.
 from odoo import Command
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import TransactionCase, tagged
@@ -18,6 +18,7 @@ class TestTwinBuildings(TransactionCase):
             'group_ids': [Command.set([
                 cls.env.ref('base.group_user').id,
                 cls.env.ref('healthcare_base.group_resthome_user').id,
+                cls.env.ref('healthcare_medical.group_resthome_medical_user').id,
             ])],
         })
         cls.manager = cls.env['res.users'].create({
@@ -63,11 +64,12 @@ class TestTwinBuildings(TransactionCase):
         self.assertEqual(data['layout'], 'buildings')
         drawn = next(b for b in data['buildings'] if b['id'] == building.id)
         self.assertEqual([f['level'] for f in drawn['floors']], [-1, 0, 1, 2])
-        self.assertEqual(drawn['floors'][1], {'id': ground.id, 'level': 0, 'name': "Ground floor"})
+        self.assertEqual(drawn['floors'][1], {'id': ground.id, 'level': 0, 'name': "Ground floor", 'plan': False})
         cafeteria = next(a for a in data['areas'] if a['id'] == area.id)
         self.assertEqual(cafeteria, {
             'id': area.id, 'name': 'Cafeteria', 'kind': 'cafeteria', 'kind_label': "Cafeteria",
             'floor_id': ground.id, 'building_id': building.id, 'surface': 90.0, 'capacity': 30,
+            'sequence': area.sequence,
         })
 
     def test_rooms_carry_their_floor(self):

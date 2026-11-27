@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Part of LPLG. See LICENSE file for full copyright and licensing details.
+# Part of LPLG SRL. See LICENSE file for full copyright and licensing details.
 """Data of the care twin: the house drawn in 3D, replaying one day of care.
 
 One call returns everything the screen needs for a day: the sectors and their
@@ -62,7 +62,9 @@ def _plan_place(value):
     if value.get('flip') is True:
         place['flip'] = True
     for key, (low, high) in PLAN_SIZES.items():
-        if value.get(key) not in (None, False):
+        # `is`, not `in (None, False)`: 0 == False, and a car park of 0 rows
+        # would pass unchecked.
+        if value.get(key) is not None and value.get(key) is not False:
             number = int(value[key])
             if not low <= number <= high:
                 raise ValueError(value)
@@ -251,7 +253,7 @@ class HealthcareCareTwin(models.AbstractModel):
         none = {'layout': 'sectors', 'buildings': [], 'areas': []}
         Building = self.env['healthcare.building']
         Area = self.env['healthcare.common.area']
-        if not self.env.user.has_group('healthcare_accommodation.group_healthcare_buildings') \
+        if not self.env.user.has_group('healthcare_building.group_healthcare_buildings') \
                 or not Building.has_access('read'):
             return none
         buildings = Building.search([])
