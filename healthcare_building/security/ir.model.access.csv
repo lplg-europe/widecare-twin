@@ -1,0 +1,7 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_healthcare_building_user,healthcare.building.user,model_healthcare_building,healthcare_base.group_resthome_user,1,0,0,0
+access_healthcare_building_manager,healthcare.building.manager,model_healthcare_building,healthcare_base.group_resthome_manager,1,1,1,1
+access_healthcare_floor_user,healthcare.floor.user,model_healthcare_floor,healthcare_base.group_resthome_user,1,0,0,0
+access_healthcare_floor_manager,healthcare.floor.manager,model_healthcare_floor,healthcare_base.group_resthome_manager,1,1,1,1
+access_healthcare_common_area_user,healthcare.common.area.user,model_healthcare_common_area,healthcare_base.group_resthome_user,1,0,0,0
+access_healthcare_common_area_manager,healthcare.common.area.manager,model_healthcare_common_area,healthcare_base.group_resthome_manager,1,1,1,1

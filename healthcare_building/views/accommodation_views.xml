@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- « Buildings and floors » setting: buildings, their common areas,
+         and the sectors as care units. « Sectors / Floors » then gives way
+         (`ir.ui.menu._visible_menu_ids`): the floors are the buildings'. -->
+    <menuitem id="menu_healthcare_buildings" name="Buildings"
+              parent="healthcare_accommodation.menu_resthome_config_rooms"
+              action="action_healthcare_building" sequence="2"
+              groups="healthcare_building.group_healthcare_buildings"/>
+    <menuitem id="menu_healthcare_common_areas" name="Common Areas"
+              parent="healthcare_accommodation.menu_resthome_config_rooms"
+              action="action_healthcare_common_area" sequence="3"
+              groups="healthcare_building.group_healthcare_buildings"/>
+    <menuitem id="menu_healthcare_sector_units" name="Sectors"
+              parent="healthcare_accommodation.menu_resthome_config_rooms"
+              action="action_healthcare_sector_unit" sequence="4"
+              groups="healthcare_building.group_healthcare_buildings"/>
+
+    <record id="view_config_settings_buildings" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.buildings</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="healthcare_accommodation.view_config_settings_accommodation"/>
+        <field name="arch" type="xml">
+            <xpath expr="//setting[@id='rooms_technical_manager']" position="before">
+                <setting id="healthcare_buildings" string="Buildings and floors" help="Buildings with their floors and common areas; each room is filed on a floor.">
+                    <field name="group_healthcare_buildings"/>
+                    <div class="content-group" invisible="not group_healthcare_buildings">
+                        <div class="mt8">
+                            <button name="%(healthcare_building.action_healthcare_building)d" type="action" string="Buildings" icon="oi-arrow-right" class="btn-link"/>
+                        </div>
+                    </div>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_resthome_sector_form_buildings" model="ir.ui.view">
+        <field name="name">healthcare.sector.form.buildings</field>
+        <field name="model">healthcare.sector</field>
+        <field name="inherit_id" ref="healthcare_accommodation.view_resthome_sector_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='room_ids']/list/field[@name='floor']" position="attributes">
+                <attribute name="string">Floor</attribute>
+                <attribute name="groups">!healthcare_building.group_healthcare_buildings</attribute>
+            </xpath>
+            <xpath expr="//field[@name='room_ids']/list/field[@name='floor']" position="after">
+                <field name="floor_id" groups="healthcare_building.group_healthcare_buildings"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_resthome_room_search_buildings" model="ir.ui.view">
+        <field name="name">healthcare.room.search.buildings</field>
+        <field name="model">healthcare.room</field>
+        <field name="inherit_id" ref="healthcare_accommodation.view_resthome_room_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='floor']" position="attributes">
+                <attribute name="string">Floor</attribute>
+                <attribute name="groups">!healthcare_building.group_healthcare_buildings</attribute>
+            </xpath>
+            <xpath expr="//field[@name='building']" position="attributes">
+                <attribute name="string">Building</attribute>
+                <attribute name="groups">!healthcare_building.group_healthcare_buildings</attribute>
+            </xpath>
+            <xpath expr="//field[@name='building']" position="after">
+                <field name="building_id" groups="healthcare_building.group_healthcare_buildings"/>
+                <field name="floor_id" groups="healthcare_building.group_healthcare_buildings"/>
+            </xpath>
+            <xpath expr="//filter[@name='group_floor']" position="attributes">
+                <attribute name="groups">!healthcare_building.group_healthcare_buildings</attribute>
+            </xpath>
+            <xpath expr="//filter[@name='group_floor']" position="after">
+                <filter name="group_building_id" string="Building" context="{'group_by': 'building_id'}" groups="healthcare_building.group_healthcare_buildings"/>
+                <filter name="group_floor_id" string="Floor" context="{'group_by': 'floor_id'}" groups="healthcare_building.group_healthcare_buildings"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_resthome_room_tree_buildings" model="ir.ui.view">
+        <field name="name">healthcare.room.list.buildings</field>
+        <field name="model">healthcare.room</field>
+        <field name="inherit_id" ref="healthcare_accommodation.view_resthome_room_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='floor']" position="attributes">
+                <attribute name="string">Floor</attribute>
+                <attribute name="groups">!healthcare_building.group_healthcare_buildings</attribute>
+            </xpath>
+            <xpath expr="//field[@name='floor']" position="after">
+                <field name="building_id" groups="healthcare_building.group_healthcare_buildings" optional="show"/>
+                <field name="floor_id" groups="healthcare_building.group_healthcare_buildings" context="{'floor_short': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_resthome_room_form_buildings" model="ir.ui.view">
+        <field name="name">healthcare.room.form.buildings</field>
+        <field name="model">healthcare.room</field>
+        <field name="inherit_id" ref="healthcare_accommodation.view_resthome_room_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='floor']" position="attributes">
+                <attribute name="string">Floor</attribute>
+                <attribute name="groups">!healthcare_building.group_healthcare_buildings</attribute>
+            </xpath>
+            <xpath expr="//field[@name='building']" position="attributes">
+                <attribute name="string">Building</attribute>
+                <attribute name="groups">!healthcare_building.group_healthcare_buildings</attribute>
+            </xpath>
+            <xpath expr="//field[@name='building']" position="after">
+                <field name="floor_id" groups="healthcare_building.group_healthcare_buildings" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_room_setup_wizard_form_buildings" model="ir.ui.view">
+        <field name="name">healthcare.room.setup.wizard.form.buildings</field>
+        <field name="model">healthcare.room.setup.wizard</field>
+        <field name="inherit_id" ref="healthcare_accommodation.view_room_setup_wizard_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='building']" position="attributes">
+                <attribute name="string">Building</attribute>
+                <attribute name="groups">!healthcare_building.group_healthcare_buildings</attribute>
+            </xpath>
+            <xpath expr="//field[@name='building']" position="after">
+                <field name="company_id" invisible="1"/>
+                <field name="building_id" groups="healthcare_building.group_healthcare_buildings"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

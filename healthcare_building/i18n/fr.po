@@ -1,0 +1,491 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. module: healthcare_building
+#. odoo-python
+#: code:addons/healthcare_building/models/healthcare_building.py:0
+msgid ""
+"%(floors)s of %(building)s still hold rooms or common areas: move them to "
+"another floor first."
+msgstr ""
+"Chambres ou espaces communs encore présents sur %(floors)s de %(building)s :"
+" déplacez-les d'abord vers un autre étage."
+
+#. module: healthcare_building
+#. odoo-python
+#: code:addons/healthcare_building/models/healthcare_building.py:0
+msgid ""
+"%s still holds rooms or common areas: move them to another building first, "
+"or archive it."
+msgstr ""
+"%s contient encore des chambres ou des espaces communs : déplacez-les "
+"d'abord vers un autre bâtiment, ou archivez-le."
+
+#. module: healthcare_building
+#. odoo-python
+#: code:addons/healthcare_building/models/healthcare_building.py:0
+msgid ""
+"%s still holds rooms or common areas: move them to another floor first."
+msgstr ""
+"%s contient encore des chambres ou des espaces communs : déplacez-les "
+"d'abord vers un autre étage."
+
+#. module: healthcare_building
+#: model:ir.model.fields,help:healthcare_building.field_healthcare_common_area__level
+#: model:ir.model.fields,help:healthcare_building.field_healthcare_floor__level
+msgid "0 = ground floor, 1 = first floor, -1 = basement."
+msgstr "0 = rez-de-chaussée, 1 = premier étage, -1 = sous-sol."
+
+#. module: healthcare_building
+#: model_terms:ir.actions.act_window,help:healthcare_building.action_healthcare_building
+msgid ""
+"A building has its floors; rooms and common areas are filed on a floor."
+msgstr ""
+"Un bâtiment a ses étages ; les chambres et les espaces communs sont rangés "
+"sur un étage."
+
+#. module: healthcare_building
+#: model:ir.model.constraint,message:healthcare_building.constraint_healthcare_building_name_company_uniq
+msgid "A building of this name already exists in this house."
+msgstr "Un bâtiment de ce nom existe déjà dans cette maison."
+
+#. module: healthcare_building
+#: model_terms:ir.actions.act_window,help:healthcare_building.action_healthcare_sector_unit
+msgid ""
+"A sector is a unit of the house. Rooms belong to one, and so do the carers "
+"assigned to it."
+msgstr ""
+"Un secteur est une unité de la maison. Les chambres en font partie, comme "
+"les soignants qui y sont affectés."
+
+#. module: healthcare_building
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_form
+msgid "Access, lift, opening hours…"
+msgstr "Accès, ascenseur, heures d’ouverture…"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__active
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__active
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__active
+msgid "Active"
+msgstr "Actif"
+
+#. module: healthcare_building
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_form
+msgid "Add a basement"
+msgstr "Ajouter un sous-sol"
+
+#. module: healthcare_building
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_form
+msgid "Add a floor"
+msgstr "Ajouter un étage"
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__office
+msgid "Administration"
+msgstr "Administration"
+
+#. module: healthcare_building
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_form
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_search
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_common_area_form
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_common_area_search
+msgid "Archived"
+msgstr "Archivé"
+
+#. module: healthcare_building
+#. odoo-python
+#: code:addons/healthcare_building/models/healthcare_building.py:0
+msgid "Basement %s"
+msgstr "Sous-sol %s"
+
+#. module: healthcare_building
+#: model:ir.model,name:healthcare_building.model_healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__building_id
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__building_id
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_room__building_id
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_room_setup_wizard__building_id
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_form
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_common_area_search
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_floor_search
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_resthome_room_form_buildings
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_resthome_room_search_buildings
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_room_setup_wizard_form_buildings
+msgid "Building"
+msgstr "Bâtiment"
+
+#. module: healthcare_building
+#: model:ir.model.fields,help:healthcare_building.field_healthcare_room__floor_id
+msgid "Building and floor the room is on."
+msgstr "Bâtiment et étage de la chambre."
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_room__building
+msgid "Building name"
+msgstr "Nom du bâtiment"
+
+#. module: healthcare_building
+#: model:ir.actions.act_window,name:healthcare_building.action_healthcare_building
+#: model:ir.ui.menu,name:healthcare_building.menu_healthcare_buildings
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_config_settings_buildings
+msgid "Buildings"
+msgstr "Bâtiments"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_res_config_settings__group_healthcare_buildings
+#: model:res.groups,name:healthcare_building.group_healthcare_buildings
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_config_settings_buildings
+msgid "Buildings and floors"
+msgstr "Bâtiments et étages"
+
+#. module: healthcare_building
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_config_settings_buildings
+msgid ""
+"Buildings with their floors and common areas; each room is filed on a floor."
+msgstr ""
+"Les bâtiments avec leurs étages et leurs espaces communs ; chaque chambre "
+"est rangée sur un étage."
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__cafeteria
+msgid "Cafeteria"
+msgstr "Cafétéria"
+
+#. module: healthcare_building
+#: model_terms:ir.actions.act_window,help:healthcare_building.action_healthcare_common_area
+msgid ""
+"Cafeteria, restaurant, lounge, care room: each on a floor of a building."
+msgstr ""
+"Cafétéria, restaurant, salon, salle de soins : chacun sur un étage d'un "
+"bâtiment."
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__capacity
+msgid "Capacity"
+msgstr "Capacité"
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__care_room
+msgid "Care room"
+msgstr "Salle de soins"
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__chapel
+msgid "Chapel"
+msgstr "Chapelle"
+
+#. module: healthcare_building
+#: model:ir.model,name:healthcare_building.model_healthcare_common_area
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_common_area_form
+msgid "Common Area"
+msgstr "Espace commun"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__area_count
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__area_count
+msgid "Common Area Count"
+msgstr "Nombre d'espaces communs"
+
+#. module: healthcare_building
+#: model:ir.actions.act_window,name:healthcare_building.action_healthcare_common_area
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__area_ids
+#: model:ir.ui.menu,name:healthcare_building.menu_healthcare_common_areas
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_form
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_list
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_floor_form
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_floor_list
+msgid "Common Areas"
+msgstr "Espaces communs"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__company_id
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__company_id
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__company_id
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_room_setup_wizard__company_id
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_search
+msgid "Company"
+msgstr "Société"
+
+#. module: healthcare_building
+#: model:ir.model,name:healthcare_building.model_res_config_settings
+msgid "Config Settings"
+msgstr "Paramètres de configuration"
+
+#. module: healthcare_building
+#: model_terms:ir.actions.act_window,help:healthcare_building.action_healthcare_building
+msgid "Create a building"
+msgstr "Créer un bâtiment"
+
+#. module: healthcare_building
+#: model_terms:ir.actions.act_window,help:healthcare_building.action_healthcare_common_area
+msgid "Create a common area"
+msgstr "Créer un espace commun"
+
+#. module: healthcare_building
+#: model_terms:ir.actions.act_window,help:healthcare_building.action_healthcare_sector_unit
+msgid "Create a sector"
+msgstr "Créer un secteur"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__create_uid
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__create_uid
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__create_date
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__create_date
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__display_name
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__display_name
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__display_name
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_room__display_name
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_room_setup_wizard__display_name
+#: model:ir.model.fields,field_description:healthcare_building.field_ir_http__display_name
+#: model:ir.model.fields,field_description:healthcare_building.field_ir_ui_menu__display_name
+#: model:ir.model.fields,field_description:healthcare_building.field_res_config_settings__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: healthcare_building
+#: model:ir.model,name:healthcare_building.model_healthcare_floor
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__floor_id
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_room__floor_id
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_common_area_search
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_floor_form
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_resthome_room_form_buildings
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_resthome_room_search_buildings
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_resthome_room_tree_buildings
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_resthome_sector_form_buildings
+msgid "Floor"
+msgstr "Étage"
+
+#. module: healthcare_building
+#. odoo-python
+#: code:addons/healthcare_building/models/healthcare_building.py:0
+msgid "Floor %s"
+msgstr "Étage %s"
+
+#. module: healthcare_building
+#: model:ir.model.fields,help:healthcare_building.field_healthcare_common_area__surface
+msgid "Floor area; the Explorer sizes the area from it."
+msgstr "Surface au sol ; l'Explorateur dimensionne l'espace d'après elle."
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_room__floor
+msgid "Floor name"
+msgstr "Nom de l'étage"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__floor_ids
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_form
+msgid "Floors"
+msgstr "Étages"
+
+#. module: healthcare_building
+#. odoo-python
+#: code:addons/healthcare_building/models/healthcare_building.py:0
+msgid "Ground floor"
+msgstr "Rez-de-chaussée"
+
+#. module: healthcare_building
+#: model:ir.model,name:healthcare_building.model_ir_http
+msgid "HTTP Routing"
+msgstr "Routage HTTP"
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__hairdresser
+msgid "Hairdresser"
+msgstr "Salon de coiffure"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__id
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__id
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__id
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_room__id
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_room_setup_wizard__id
+#: model:ir.model.fields,field_description:healthcare_building.field_ir_http__id
+#: model:ir.model.fields,field_description:healthcare_building.field_ir_ui_menu__id
+#: model:ir.model.fields,field_description:healthcare_building.field_res_config_settings__id
+msgid "ID"
+msgstr "ID"
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__kitchen
+msgid "Kitchen"
+msgstr "Cuisine"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__write_uid
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__write_uid
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__write_uid
+msgid "Last Updated by"
+msgstr "Dernière mise à jour par"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__write_date
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__write_date
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__write_date
+msgid "Last Updated on"
+msgstr "Dernière mise à jour le"
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__laundry
+msgid "Laundry"
+msgstr "Buanderie"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__level
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__level
+msgid "Level"
+msgstr "Niveau"
+
+#. module: healthcare_building
+#: model:ir.model.fields,help:healthcare_building.field_healthcare_building__floor_count
+msgid ""
+"Levels from the ground floor up: 3 = ground floor, floor 1 and floor 2."
+msgstr ""
+"Niveaux depuis le rez-de-chaussée : 3 = rez-de-chaussée, étage 1 et étage 2."
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__activity
+msgid "Lounge"
+msgstr "Salon"
+
+#. module: healthcare_building
+#: model:ir.model,name:healthcare_building.model_ir_ui_menu
+msgid "Menu"
+msgstr "Menu"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__name
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__name
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__name
+msgid "Name"
+msgstr "Nom"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__notes
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__notes
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_form
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_common_area_form
+msgid "Notes"
+msgstr "Notes"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__floor_count
+msgid "Number of Floors"
+msgstr "Nombre d'étages"
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__other
+msgid "Other"
+msgstr "Autre"
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__paramedical
+msgid "Paramedical"
+msgstr "Paramédical"
+
+#. module: healthcare_building
+#: model:ir.model.fields,help:healthcare_building.field_healthcare_common_area__capacity
+msgid "People it takes; the Explorer lays out that many places."
+msgstr "Personnes accueillies ; l'Explorateur dispose autant de places."
+
+#. module: healthcare_building
+#: model:ir.model,name:healthcare_building.model_healthcare_room_setup_wizard
+msgid "Quick Room Setup"
+msgstr "Génération rapide des chambres"
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__reception
+msgid "Reception"
+msgstr "Accueil"
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__restaurant
+msgid "Restaurant"
+msgstr "Restaurant"
+
+#. module: healthcare_building
+#: model:ir.model,name:healthcare_building.model_healthcare_room
+msgid "Room"
+msgstr "Chambre"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__room_count
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__room_count
+msgid "Room Count"
+msgstr "Nombre de chambres"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_floor__room_ids
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_form
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_list
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_floor_form
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_floor_list
+msgid "Rooms"
+msgstr "Chambres"
+
+#. module: healthcare_building
+#: model:ir.actions.act_window,name:healthcare_building.action_healthcare_sector_unit
+#: model:ir.ui.menu,name:healthcare_building.menu_healthcare_sector_units
+msgid "Sectors"
+msgstr "Secteurs"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_building__sequence
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__sequence
+msgid "Sequence"
+msgstr "Séquence"
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__surface
+msgid "Surface (m²)"
+msgstr "Surface (m²)"
+
+#. module: healthcare_building
+#: model:ir.model.fields.selection,name:healthcare_building.selection__healthcare_common_area__area_type__technical
+msgid "Technical"
+msgstr "Technique"
+
+#. module: healthcare_building
+#: model:ir.model.constraint,message:healthcare_building.constraint_healthcare_floor_building_level_uniq
+msgid "This building already has a floor at this level."
+msgstr "Ce bâtiment a déjà un étage à ce niveau."
+
+#. module: healthcare_building
+#: model:ir.model.fields,field_description:healthcare_building.field_healthcare_common_area__area_type
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_common_area_search
+msgid "Type"
+msgstr "Type"
+
+#. module: healthcare_building
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_building_form
+msgid "e.g. Building A"
+msgstr "ex. Bâtiment A"
+
+#. module: healthcare_building
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_common_area_form
+msgid "e.g. Cafeteria"
+msgstr "ex. Cafétéria"
+
+#. module: healthcare_building
+#: model_terms:ir.ui.view,arch_db:healthcare_building.view_healthcare_floor_form
+msgid "e.g. Ground floor"
+msgstr "ex. Rez-de-chaussée"

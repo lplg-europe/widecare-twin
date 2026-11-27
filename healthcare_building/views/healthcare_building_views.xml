@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Buildings, floors and common areas (« Buildings and floors »
+         setting). The menus live in views/accommodation_menus.xml with
+         their parent, the settings button in res_config_settings_views.xml:
+         both load after this file. -->
+
+    <record id="action_healthcare_building" model="ir.actions.act_window">
+        <field name="name">Buildings</field>
+        <field name="res_model">healthcare.building</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a building
+            </p>
+            <p>
+                A building has its floors; rooms and common areas are filed on a floor.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_healthcare_common_area" model="ir.actions.act_window">
+        <field name="name">Common Areas</field>
+        <field name="res_model">healthcare.common.area</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_group_building': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a common area
+            </p>
+            <p>
+                Cafeteria, restaurant, lounge, care room: each on a floor of a building.
+            </p>
+        </field>
+    </record>
+
+    <!-- Once the house models its buildings, the floors are theirs and a
+         sector is a care unit: same records, the menu says « Sectors ». -->
+    <record id="action_healthcare_sector_unit" model="ir.actions.act_window">
+        <field name="name">Sectors</field>
+        <field name="res_model">healthcare.sector</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a sector
+            </p>
+            <p>
+                A sector is a unit of the house. Rooms belong to one, and so do the carers assigned to it.
+            </p>
+        </field>
+    </record>
+
+    <!-- ===== Building ===== -->
+
+    <record id="view_healthcare_building_list" model="ir.ui.view">
+        <field name="name">healthcare.building.list</field>
+        <field name="model">healthcare.building</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="floor_count"/>
+                <field name="room_count" string="Rooms"/>
+                <field name="area_count" string="Common Areas"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_healthcare_building_form" model="ir.ui.view">
+        <field name="name">healthcare.building.form</field>
+        <field name="model">healthcare.building</field>
+        <field name="arch" type="xml">
+            <form string="Building">
+                <header>
+                    <button name="action_add_floor" type="object" string="Add a floor" class="btn-secondary"/>
+                    <button name="action_add_basement" type="object" string="Add a basement" class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_rooms" type="object" class="oe_stat_button" icon="fa-bed">
+                            <field name="room_count" widget="statinfo" string="Rooms"/>
+                        </button>
+                        <button name="action_view_areas" type="object" class="oe_stat_button" icon="fa-coffee">
+                            <field name="area_count" widget="statinfo" string="Common Areas"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-secondary" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Building A"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="floor_count"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Floors" name="floors">
+                            <field name="floor_ids" context="{'default_building_id': id, 'floor_in_building': True}">
+                                <list default_order="level desc">
+                                    <field name="level"/>
+                                    <field name="name"/>
+                                    <field name="room_count" string="Rooms"/>
+                                    <field name="area_count" string="Common Areas"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notes" name="notes">
+                            <field name="notes" nolabel="1" colspan="2" placeholder="Access, lift, opening hours…"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_healthcare_building_search" model="ir.ui.view">
+        <field name="name">healthcare.building.search</field>
+        <field name="model">healthcare.building</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+                <separator/>
+                <filter name="group_company" string="Company" context="{'group_by': 'company_id'}" groups="base.group_multi_company"/>
+            </search>
+        </field>
+    </record>
+
+    <!-- ===== Floor ===== -->
+
+    <record id="view_healthcare_floor_list" model="ir.ui.view">
+        <field name="name">healthcare.floor.list</field>
+        <field name="model">healthcare.floor</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="building_id"/>
+                <field name="level"/>
+                <field name="name"/>
+                <field name="room_count" string="Rooms"/>
+                <field name="area_count" string="Common Areas"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Opened from the building's floors (building implied) or on its own.
+         Rooms are picked among the existing ones, not created here. -->
+    <record id="view_healthcare_floor_form" model="ir.ui.view">
+        <field name="name">healthcare.floor.form</field>
+        <field name="model">healthcare.floor</field>
+        <field name="arch" type="xml">
+            <form string="Floor">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Ground floor"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="building_id" invisible="context.get('floor_in_building')"/>
+                            <field name="level"/>
+                        </group>
+                        <group>
+                            <field name="company_id" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Rooms" name="rooms">
+                            <field name="room_ids" widget="many2many" domain="[('is_dummy_room', '=', False)]" context="{'floor_short': True}">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="room_type_id"/>
+                                    <field name="sector_id"/>
+                                    <field name="capacity"/>
+                                    <field name="state" widget="badge" decoration-success="state == 'available'" decoration-primary="state == 'occupied'" decoration-warning="state == 'maintenance'" decoration-info="state == 'reserved'"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Common Areas" name="areas">
+                            <field name="area_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="area_type"/>
+                                    <field name="surface"/>
+                                    <field name="capacity"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_healthcare_floor_search" model="ir.ui.view">
+        <field name="name">healthcare.floor.search</field>
+        <field name="model">healthcare.floor</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="building_id"/>
+                <separator/>
+                <filter name="group_building" string="Building" context="{'group_by': 'building_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <!-- ===== Common area ===== -->
+
+    <record id="view_healthcare_common_area_list" model="ir.ui.view">
+        <field name="name">healthcare.common.area.list</field>
+        <field name="model">healthcare.common.area</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="area_type"/>
+                <field name="building_id"/>
+                <field name="floor_id" context="{'floor_short': True}"/>
+                <field name="surface" optional="show"/>
+                <field name="capacity" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_healthcare_common_area_form" model="ir.ui.view">
+        <field name="name">healthcare.common.area.form</field>
+        <field name="model">healthcare.common.area</field>
+        <field name="arch" type="xml">
+            <form string="Common Area">
+                <sheet>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-secondary" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Cafeteria"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="area_type"/>
+                            <field name="floor_id" options="{'no_create': True}"/>
+                        </group>
+                        <group>
+                            <field name="surface"/>
+                            <field name="capacity"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="1"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Notes" name="notes">
+                            <field name="notes" nolabel="1" colspan="2"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_healthcare_common_area_search" model="ir.ui.view">
+        <field name="name">healthcare.common.area.search</field>
+        <field name="model">healthcare.common.area</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="building_id"/>
+                <field name="floor_id"/>
+                <field name="area_type"/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+                <separator/>
+                <filter name="group_building" string="Building" context="{'group_by': 'building_id'}"/>
+                <filter name="group_floor" string="Floor" context="{'group_by': 'floor_id'}"/>
+                <filter name="group_type" string="Type" context="{'group_by': 'area_type'}"/>
+            </search>
+        </field>
+    </record>
+</odoo>
