@@ -31,6 +31,16 @@ DEFAULT_CARE_MINUTES = 15
 # time, and nothing stands further than this from the middle of the site.
 PLAN_ANGLES = (0, 90, 180, 270)
 PLAN_LIMIT = 5000.0
+# The car park's spots along a row and its rows; what the site may carry, and how many.
+PLAN_SIZES = {'cols': (2, 60), 'rows': (1, 8)}
+PLAN_OBJECTS = ('tree', 'hedge', 'bench', 'shelter', 'flowerbed', 'lamp', 'path')
+PLAN_OBJECTS_MAX = 1000
+# A floor drawn freely: what its spaces may be, how many, how big, and their doors.
+PLAN_SPACE_TYPES = ('room', 'area', 'corridor')
+PLAN_SPACES_MAX = 300
+PLAN_SPACE_SIZE = (0.5, 200.0)
+PLAN_DOOR_SIDES = ('n', 'e', 's', 'w')
+PLAN_DOORS_MAX = 8
 
 
 def _plan_metres(value):
@@ -41,13 +51,68 @@ def _plan_metres(value):
 
 
 def _plan_place(value):
-    """``{'x', 'z', 'angle'}`` of a building or the car park, or False."""
+    """``{'x', 'z', 'angle'}`` of a building or the car park, or False; a
+    mirrored building adds ``flip``, a resized car park ``cols`` and ``rows``."""
     if not value:
         return False
     angle = int(value.get('angle') or 0) % 360
     if angle not in PLAN_ANGLES:
         raise ValueError(angle)
-    return {'x': _plan_metres(value['x']), 'z': _plan_metres(value['z']), 'angle': angle}
+    place = {'x': _plan_metres(value['x']), 'z': _plan_metres(value['z']), 'angle': angle}
+    if value.get('flip') is True:
+        place['flip'] = True
+    for key, (low, high) in PLAN_SIZES.items():
+        if value.get(key) not in (None, False):
+            number = int(value[key])
+            if not low <= number <= high:
+                raise ValueError(value)
+            place[key] = number
+    return place
+
+
+def _plan_objects(value):
+    """``[{'kind', 'x', 'z', 'angle'}]`` of the benches, hedges... put on the site."""
+    if not value:
+        return []
+    if len(value) > PLAN_OBJECTS_MAX:
+        raise ValueError(len(value))
+    objects = []
+    for item in value:
+        if item.get('kind') not in PLAN_OBJECTS:
+            raise ValueError(item)
+        place = _plan_place(item)
+        objects.append({'kind': item['kind'], 'x': place['x'], 'z': place['z'], 'angle': place['angle']})
+    return objects
+
+
+def _plan_floor(value):
+    """``{'free': True, 'spaces': [...]}`` of a floor drawn space by space, or False."""
+    if not value:
+        return False
+    spaces = value['spaces'] or []
+    if value.get('free') is not True or len(spaces) > PLAN_SPACES_MAX:
+        raise ValueError(value)
+    low, high = PLAN_SPACE_SIZE
+    result = []
+    for item in spaces:
+        kind = item['type']
+        width, depth = float(item['w']), float(item['d'])
+        doors = item.get('doors') or []
+        if kind not in PLAN_SPACE_TYPES or not (low <= width <= high and low <= depth <= high) \
+                or len(doors) > PLAN_DOORS_MAX or any(door['side'] not in PLAN_DOOR_SIDES for door in doors):
+            raise ValueError(item)
+        space = {
+            'type': kind,
+            'x': _plan_metres(item['x']),
+            'z': _plan_metres(item['z']),
+            'w': round(width, 2),
+            'd': round(depth, 2),
+            'doors': [{'side': door['side'], 'at': _plan_metres(door['at'])} for door in doors],
+        }
+        if kind != 'corridor':
+            space['id'] = int(item['id'])
+        result.append(space)
+    return {'free': True, 'spaces': result}
 
 
 def _plan_cell(value):
@@ -205,7 +270,7 @@ class HealthcareCareTwin(models.AbstractModel):
                 'id': b.id,
                 'name': b.name,
                 'plan': b.twin_plan or False,
-                'floors': [{'id': f.id, 'level': f.level, 'name': f.name}
+                'floors': [{'id': f.id, 'level': f.level, 'name': f.name, 'plan': f.twin_plan or False}
                            for f in b.floor_ids.sorted('level')],
             } for b in buildings],
             'areas': [{
@@ -217,6 +282,7 @@ class HealthcareCareTwin(models.AbstractModel):
                 'building_id': a.building_id.id,
                 'surface': a.surface or 0.0,
                 'capacity': a.capacity or 0,
+                'sequence': a.sequence,
             } for a in areas],
         }
 
@@ -224,8 +290,9 @@ class HealthcareCareTwin(models.AbstractModel):
     def save_twin_plan(self, plan):
         """Keeps the plan made in the Explorer's edit mode.
 
-        ``plan``: ``{'buildings': [{'id', 'place'}], 'rooms': [{'id', 'cell'}],
-        'site': {'walkway', 'parking', 'other'}}``, each part optional. A place
+        ``plan``: ``{'buildings': [{'id', 'place'}], 'rooms': [{'id', 'cell'}], 'areas': [{'id', 'sequence'}],
+        'floors': [{'id', 'plan'}],
+        'site': {'walkway', 'parking', 'other', 'objects'}}``, each part optional. A place
         or a cell left empty gives the element back to the automatic layout.
         Whoever may change the buildings may change the plan: the access rules
         and record rules of the buildings and rooms apply, and the site of the
@@ -238,6 +305,9 @@ class HealthcareCareTwin(models.AbstractModel):
                       for item in plan.get('buildings') or []}
             cells = {int(item['id']): _plan_cell(item.get('cell'))
                      for item in plan.get('rooms') or []}
+            # The order of the common areas along their floor is their sequence.
+            sequences = {int(item['id']): int(item['sequence']) for item in plan.get('areas') or []}
+            free_plans = {int(item['id']): _plan_floor(item.get('plan')) for item in plan.get('floors') or []}
             site = None
             if 'site' in plan:
                 walkway = plan['site'] and plan['site'].get('walkway')
@@ -246,6 +316,7 @@ class HealthcareCareTwin(models.AbstractModel):
                     'walkway': False if walkway is None or walkway is False else _plan_metres(walkway),
                     'parking': _plan_place(plan['site'].get('parking')),
                     'other': _plan_place(plan['site'].get('other')),
+                    'objects': _plan_objects(plan['site'].get('objects')),
                 }
         except (AttributeError, KeyError, TypeError, ValueError):
             raise UserError(_("The plan sent by the Explorer is not valid.")) from None
@@ -257,6 +328,16 @@ class HealthcareCareTwin(models.AbstractModel):
         rooms.check_access('write')
         for room in rooms:
             room.twin_plan = cells[room.id]
+        floors = self.env['healthcare.floor'].browse(list(free_plans)).exists()
+        floors.check_access('write')
+        for floor in floors:
+            if (floor.twin_plan or False) != free_plans[floor.id]:
+                floor.twin_plan = free_plans[floor.id]
+        areas = self.env['healthcare.common.area'].browse(list(sequences)).exists()
+        areas.check_access('write')
+        for area in areas:
+            if area.sequence != sequences[area.id]:
+                area.sequence = sequences[area.id]
         if site is not None:
             self.env.company.sudo().twin_site = site
         return True

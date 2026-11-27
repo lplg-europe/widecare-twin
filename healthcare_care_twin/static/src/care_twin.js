@@ -7,7 +7,8 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { loadJS } from "@web/core/assets";
 import { _t } from "@web/core/l10n/translation";
-import { CareTwinScene } from "./care_twin_scene";
+import { CareTwinScene, SITE_OBJECTS } from "./care_twin_scene";
+import { DOOR } from "./care_twin_plan";
 import { initials } from "./care_twin_people";
 import {
     STATUS_COLORS, FAMILY_COLORS, careStatus, doseStatus, residentStatus, roomHousekeeping, sunTimes, virtualStaff,
@@ -93,6 +94,7 @@ export class CareTwin extends Component {
             version: 0,
             editing: false,
             editSelection: null,
+            addOpen: false,
             editDirty: false,
             saving: false,
         });
@@ -116,6 +118,7 @@ export class CareTwin extends Component {
                 labels: {
                     zones: this.zoneLabels(), looseWing: _t("Other rooms"), groundFloor: _t("Ground floor"),
                     parking: _t("Car park"), walkway: _t("Walkway"), commonAreas: _t("Common areas"),
+                    objects: this.objectLabels, corridor: _t("Corridor"),
                 },
             });
             this.scene.onTick((dt) => this.tick(dt));
@@ -132,6 +135,8 @@ export class CareTwin extends Component {
             }
         });
         useExternalListener(window, "keydown", (ev) => this.onKeydown(ev));
+        useExternalListener(window, "keyup", (ev) => this.onKeyup(ev));
+        useExternalListener(window, "blur", () => this.scene?.setPanKey(false));
         onWillUnmount(() => {
             this.panelsObserver?.disconnect();
             clearInterval(this.liveTimer);
@@ -466,6 +471,9 @@ export class CareTwin extends Component {
             walkway: Number.isFinite(site.walkway) ? site.walkway : null,
             parking: site.parking || null,
             other: site.other || null,
+            objects: [...(site.objects || [])],
+            areas: new Map(this.state.data.areas.map((a) => [a.id, a.sequence])),
+            floors: new Map(this.state.data.buildings.flatMap((b) => b.floors.filter((f) => f.plan).map((f) => [f.id, f.plan]))),
         };
         this.scene.setSelected(null);
         this.scene.setEditing(true);
@@ -475,15 +483,15 @@ export class CareTwin extends Component {
     /** A press or a drop in the scene while editing. */
     onEdit(event) {
         if (event.type === "select") {
-            const b = event.key && event.key !== "parking" ? this.scene.buildingViews.get(event.key) : null;
-            this.state.editSelection = event.key
-                ? { key: event.key, name: event.key === "parking" ? _t("Car park") : b?.name || "" }
-                : null;
-            this.scene.setEditSelection(event.key);
+            this._select(event.key);
             return;
         }
         this._changePlan((plan) => {
-            if (event.type === "walkway") {
+            if (event.type === "door") {
+                this._toggleDoor(plan, event);
+            } else if (event.type === "areas") {
+                event.ids.forEach((id, i) => plan.areas.set(id, (i + 1) * 10));
+            } else if (event.type === "walkway") {
                 plan.walkway = event.z;
             } else if (event.type === "room") {
                 plan.rooms.set(event.roomId, event.cell);
@@ -498,15 +506,203 @@ export class CareTwin extends Component {
 
     rotateSelection() {
         const key = this.state.editSelection?.key;
-        if (key) {
-            const place = this.scene.rotatedPlace(key);
+        const place = key && this.scene.rotatedPlace(key);
+        if (place) {
             this._changePlan((plan) => this._setPlace(plan, key, place));
         }
     }
 
+    /** What the edit bar says and offers about the selected element. */
+    _select(key) {
+        const place = key ? this.scene.placeOf(key) : null;
+        if (!place) {
+            this.state.editSelection = null;
+            this.scene.setEditSelection(null);
+            return;
+        }
+        let kind = "building";
+        let name = this.scene.buildingViews.get(key)?.name || "";
+        if (key === "parking") {
+            kind = "parking";
+            name = _t("Car park");
+        } else if (key.startsWith("object-")) {
+            kind = "object";
+            name = this.objectLabels[place.kind] || place.kind;
+        } else if (key.startsWith("space-")) {
+            kind = "space";
+            name = this.scene.spaceLabel(key);
+        }
+        this.state.editSelection = {
+            key, kind, name, cols: place.cols, rows: place.rows, w: place.w, d: place.d, type: place.type,
+        };
+        this.scene.setEditSelection(key);
+    }
+
+    get objectLabels() {
+        return {
+            tree: _t("Tree"), hedge: _t("Hedge"), bench: _t("Bench"), shelter: _t("Shelter"),
+            flowerbed: _t("Flower bed"), lamp: _t("Street lamp"), path: _t("Footpath"),
+        };
+    }
+
+    /** The menu of what can be put on the site, in its order. */
+    get objectChoices() {
+        const labels = this.objectLabels;
+        const icons = {
+            tree: "fa-tree", hedge: "fa-pagelines", bench: "fa-minus", shelter: "fa-home",
+            flowerbed: "fa-leaf", lamp: "fa-lightbulb-o", path: "fa-road",
+        };
+        return Object.keys(SITE_OBJECTS).map((kind) => ({ kind, label: labels[kind], icon: icons[kind] }));
+    }
+
+    /** The selected building mirrored across its corridor: rooms north go south. */
+    mirrorSelection() {
+        const key = this.state.editSelection?.key;
+        const place = key && this.scene.placeOf(key);
+        if (place && this.state.editSelection.kind === "building") {
+            this._changePlan((plan) => this._setPlace(plan, key, { ...place, flip: !place.flip }));
+        }
+    }
+
+    /** More or fewer spots along a row, more or fewer rows. */
+    resizeParking(cols, rows) {
+        const place = this.scene.placeOf("parking");
+        if (!place) {
+            return;
+        }
+        const next = {
+            ...place,
+            cols: Math.min(60, Math.max(2, place.cols + cols)),
+            rows: Math.min(8, Math.max(1, place.rows + rows)),
+        };
+        if (next.cols !== place.cols || next.rows !== place.rows) {
+            this._changePlan((plan) => this._setPlace(plan, "parking", next));
+        }
+    }
+
+    toggleAdd() {
+        this.state.addOpen = !this.state.addOpen;
+    }
+
+    /** A new object where the view looks, on the first free ground, and selected. */
+    addObject(kind) {
+        this.state.addOpen = false;
+        const target = this.scene.rig.want.target;
+        const place = this.scene.freeSpot(kind, target.x, target.z);
+        if (this._changePlan((plan) => plan.objects.push(place))) {
+            this._select(`object-${this.draft.objects.length - 1}`);
+        }
+    }
+
+    /** A floor drawn space by space at the level cut. */
+    get drawnLevel() {
+        const level = this.state.level;
+        return Boolean(this.scene && level !== null && level !== undefined
+            && [...this.scene.floorById.values()].some((f) => f.free && f.level === level));
+    }
+
+    /** The floor of the selection at the level cut: `{id, free}`, or null. */
+    get editFloor() {
+        const selection = this.state.editSelection;
+        const level = this.state.level;
+        return selection && level !== null && level !== undefined ? this.scene.editFloor(selection.key, level) : null;
+    }
+
+    /** The floor at the cut drawn space by space from now on: it looks the same, everything moves. */
+    freePlan() {
+        const floor = this.editFloor;
+        const plan = floor && !floor.free && this.scene.freePlanOf(floor.id);
+        if (plan) {
+            this._changePlan((draft) => draft.floors.set(floor.id, plan));
+        }
+    }
+
+    /** The floor back along its corridor, laid out by the Explorer. */
+    autoPlan() {
+        const floor = this.editFloor;
+        const key = this.state.editSelection?.key;
+        if (floor?.free) {
+            const building = key.startsWith("space-") ? this.scene.buildingOfSpace(key) : key;
+            this._select(null);
+            if (this._changePlan((draft) => draft.floors.delete(floor.id))) {
+                this._select(building);
+            }
+        }
+    }
+
+    /** One metre more or less to the selected space, its west and north walls staying. */
+    resizeSpace(dw, dd) {
+        const key = this.state.editSelection?.key;
+        const place = key && this.scene.placeOf(key);
+        if (!place?.doors) {
+            return;
+        }
+        const w = Math.min(200, Math.max(1, place.w + dw));
+        const d = Math.min(200, Math.max(1, place.d + dd));
+        if (w === place.w && d === place.d) {
+            return;
+        }
+        const keep = (door) => {
+            const room = Math.max(0, ((door.side === "n" || door.side === "s" ? w : d) - DOOR) / 2);
+            return { ...door, at: Math.max(-room, Math.min(room, door.at)) };
+        };
+        this._changePlan((plan) => this._setPlace(plan, key, {
+            ...place, w, d, x: place.x + (w - place.w) / 2, z: place.z + (d - place.d) / 2, doors: place.doors.map(keep),
+        }));
+    }
+
+    /** A corridor next to the selected space, selected. */
+    addCorridor() {
+        const key = this.state.editSelection?.key;
+        const floor = this.editFloor;
+        if (!floor?.free) {
+            return;
+        }
+        const near = key.startsWith("space-") ? this.scene.placeOf(key) : null;
+        const space = this.scene.freeSpaceSpot(floor.id, 2, 6, near);
+        let index = 0;
+        if (this._changePlan((plan) => {
+            const spaces = plan.floors.get(floor.id).spaces;
+            index = spaces.push(space) - 1;
+        })) {
+            this._select(`space-${floor.id}-${index}`);
+        }
+    }
+
+    /** A door where the double-click was, or the door there closed. */
+    _toggleDoor(plan, { key, side, at }) {
+        const place = this.scene.placeOf(key);
+        const doors = place.doors.filter((door) => door.side !== side || Math.abs(door.at - at) >= DOOR);
+        if (doors.length === place.doors.length && doors.length < 8) {
+            doors.push({ side, at });
+        }
+        this._setPlace(plan, key, { ...place, doors });
+    }
+
+    deleteSelection() {
+        const key = this.state.editSelection?.key;
+        if (key && this.state.editSelection.kind === "space" && this.state.editSelection.type === "corridor") {
+            const [, floorId, index] = key.split("-").map(Number);
+            this._select(null);
+            this._changePlan((plan) => plan.floors.get(floorId).spaces.splice(index, 1));
+            return;
+        }
+        if (!key || this.state.editSelection.kind !== "object") {
+            return;
+        }
+        const index = Number(key.slice("object-".length));
+        this._select(null);
+        this._changePlan((plan) => plan.objects.splice(index, 1));
+    }
+
     /** Every place back to the automatic layout. */
     autoLayout() {
-        this.draft = { buildings: new Map(), rooms: new Map(), walkway: null, parking: null, other: null };
+        // The order of the common areas is not a place: it stays.
+        this.draft = {
+            buildings: new Map(), rooms: new Map(), walkway: null, parking: null, other: null, objects: [],
+            areas: this.draft.areas, floors: this.draft.floors,
+        };
+        this._select(null);
         this._build(this._draftData());
         this.state.editDirty = true;
     }
@@ -528,7 +724,12 @@ export class CareTwin extends Component {
             await this.orm.call("healthcare.care.twin", "save_twin_plan", [{
                 buildings: data.buildings.map((b) => ({ id: b.id, place: d.buildings.get(b.id) || false })),
                 rooms: data.rooms.map((r) => ({ id: r.id, cell: d.rooms.get(r.id) || false })),
-                site: { walkway: d.walkway ?? false, parking: d.parking || false, other: d.other || false },
+                areas: data.areas.filter((a) => d.areas.get(a.id) !== a.sequence)
+                    .map((a) => ({ id: a.id, sequence: d.areas.get(a.id) })),
+                floors: data.buildings.flatMap((b) => b.floors.map((f) => ({ id: f.id, plan: d.floors.get(f.id) || false }))),
+                site: {
+                    walkway: d.walkway ?? false, parking: d.parking || false, other: d.other || false, objects: d.objects,
+                },
             }]);
         } finally {
             this.state.saving = false;
@@ -539,15 +740,65 @@ export class CareTwin extends Component {
         this._resumeAfterEdit();
     }
 
+    /** Keys reach the view only when nothing else is typing or open over it. */
+    _keysForView(ev) {
+        return this.scene && !ev.target.closest?.("input, textarea, select, [contenteditable]")
+            && !document.querySelector(".modal, .o_dialog");
+    }
+
     onKeydown(ev) {
-        if (!this.state.editing || ev.target.closest?.("input, textarea, select, [contenteditable]")) {
+        if (!this._keysForView(ev)) {
             return;
         }
-        if (ev.key === "r" || ev.key === "R") {
+        const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        if (ev.key === " " || ev.key === "Control" || ev.key === "Meta") {
+            if (ev.key === " ") {
+                ev.preventDefault(); // neither scroll nor press the focused button
+            }
+            this.scene.setPanKey(true);
+        } else if (arrows[ev.key]) {
+            ev.preventDefault();
+            const [x, y] = arrows[ev.key];
+            const key = this.state.editing && this.state.editSelection?.key;
+            if (key && !ev.shiftKey) {
+                // The selection moves a metre (five with Ctrl), clashes refused as for a drag.
+                if (!ev.repeat || performance.now() - (this._nudgedAt || 0) > 120) {
+                    this._nudgedAt = performance.now();
+                    const step = ev.ctrlKey || ev.metaKey ? 5 : 1;
+                    const place = this.scene.nudgedPlace(key, x * step, y * step);
+                    if (place) {
+                        this._changePlan((plan) => this._setPlace(plan, key, place));
+                    }
+                }
+            } else if (ev.shiftKey) {
+                this.scene.turnBy(x * 40, y * 30);
+            } else {
+                this.scene.panBy(-x * 60, -y * 60);
+            }
+            this.scene.onInteract?.();
+        } else if (["+", "=", "PageUp"].includes(ev.key)) {
+            ev.preventDefault();
+            this.scene.zoomBy(-1);
+        } else if (["-", "_", "PageDown"].includes(ev.key)) {
+            ev.preventDefault();
+            this.scene.zoomBy(1);
+        } else if (this.state.editing && (ev.key === "r" || ev.key === "R") && !ev.ctrlKey && !ev.metaKey) {
             ev.preventDefault();
             this.rotateSelection();
-        } else if (ev.key === "Escape") {
+        } else if (this.state.editing && (ev.key === "Delete" || ev.key === "Backspace")) {
+            ev.preventDefault();
+            this.deleteSelection();
+        } else if (this.state.editing && ev.key === "Escape") {
             this.onEdit({ type: "select", key: null });
+        }
+    }
+
+    onKeyup(ev) {
+        if (ev.key === " " || ev.key === "Control" || ev.key === "Meta") {
+            if (ev.key === " " && this._keysForView(ev)) {
+                ev.preventDefault();
+            }
+            this.scene?.setPanKey(false);
         }
     }
 
@@ -564,6 +815,9 @@ export class CareTwin extends Component {
             walkway: now.walkway,
             parking: now.parking,
             other: now.buildings.find((b) => !b.id)?.place || null,
+            objects: now.objects,
+            areas: new Map(before.areas),
+            floors: new Map(now.floors.map((f) => [f.id, f.plan])),
         };
         apply(plan);
         this.draft = plan;
@@ -572,15 +826,30 @@ export class CareTwin extends Component {
         if (clash) {
             this.draft = before;
             this._build(this._draftData());
-            this.notification.add(_t("%(a)s would overlap %(b)s.", clash), { type: "warning" });
-            return;
+            const message = clash.code === "lift"
+                ? _t("The lift of %(floor)s must stay inside a room or a corridor.", clash)
+                : clash.code === "exit"
+                    ? _t("The ground floor of %(building)s needs a door to the outside.", clash)
+                    : _t("%(a)s would overlap %(b)s.", clash);
+            this.notification.add(message, { type: "warning" });
+            return false;
         }
         this.state.editDirty = true;
+        const key = this.state.editSelection?.key;
+        if (key) {
+            this._select(key); // its size or its name may have changed
+        }
+        return true;
     }
 
     _setPlace(plan, key, place) {
         if (key === "parking") {
             plan.parking = place;
+        } else if (key.startsWith("object-")) {
+            plan.objects[Number(key.slice("object-".length))] = place;
+        } else if (key.startsWith("space-")) {
+            const [, floorId, index] = key.split("-").map(Number);
+            plan.floors.get(floorId).spaces[index] = place;
         } else if (key === "building-none") {
             plan.other = place;
         } else {
@@ -594,15 +863,21 @@ export class CareTwin extends Component {
         const d = this.draft;
         return markRaw({
             ...data,
-            buildings: data.buildings.map((b) => ({ ...b, plan: d.buildings.get(b.id) || false })),
+            buildings: data.buildings.map((b) => ({
+                ...b, plan: d.buildings.get(b.id) || false,
+                floors: b.floors.map((f) => ({ ...f, plan: d.floors.get(f.id) || false })),
+            })),
             rooms: data.rooms.map((r) => ({ ...r, plan: d.rooms.get(r.id) || false })),
-            site: { walkway: d.walkway, parking: d.parking, other: d.other },
+            // Sorted by the draft's order; the scene groups them by floor, keeping it.
+            areas: data.areas.map((a) => ({ ...a, sequence: d.areas.get(a.id) ?? a.sequence }))
+                .sort((x, y) => x.sequence - y.sequence), // stable: equal sequences keep the server order
+            site: { walkway: d.walkway, parking: d.parking, other: d.other, objects: d.objects },
         });
     }
 
     _leaveEdit() {
         this.draft = null;
-        Object.assign(this.state, { editing: false, editSelection: null, editDirty: false });
+        Object.assign(this.state, { editing: false, editSelection: null, editDirty: false, addOpen: false });
         this.scene.setEditing(false);
         this._measure = true;
     }

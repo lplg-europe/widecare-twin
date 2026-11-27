@@ -22,11 +22,16 @@ import {
     careStatus, doseStatus, residentStatus, doseBadge, roomHousekeeping, planDay, sunTimes,
 } from "./care_twin_sim";
 import { labelSprite, makeFigure, poseFigure, makeCart, makeCar, makeTree, initials } from "./care_twin_people";
+import {
+    TURNED, FloorGrid, boundsOf, doorNear, doorPoint, edgesOf, exitOf, inside, overlaps, spaceAt, wallsOf,
+} from "./care_twin_plan";
 
 export { STATUS_COLORS, FAMILY_COLORS };
 
 const ROOM_W = 4;       // along the corridor
 const ROOM_D = 4.6;     // depth
+const ROOM_W_DEFAULT = ROOM_W;
+const ROOM_D_DEFAULT = ROOM_D;
 const CORRIDOR = 3;
 const WALL_H = 1.15;
 const WALL_T = 0.12;
@@ -69,6 +74,22 @@ const GO_BACK_AFTER = 1 / 6;    // a wait longer than 10 minutes: back to the st
 const PARKING_SPOTS = 24;
 const SPOT = 2.8;
 const LOT_W = (PARKING_SPOTS / 2) * SPOT + 3;
+const BAY_D = 14;       // two rows of spots facing each other, and their aisle
+
+/** The car park's spots along a row, its rows and its size: the plan may change the first two. */
+function lotSize(p) {
+    const cols = Math.min(60, Math.max(2, Math.round(p?.cols || PARKING_SPOTS / 2)));
+    const rows = Math.min(8, Math.max(1, Math.round(p?.rows || 2)));
+    return { cols, rows, w: cols * SPOT + 3, d: BAY_D * Math.ceil(rows / 2) };
+}
+
+/** What the edit mode puts anywhere on the site, with the ground it takes (along x, along z). */
+export const SITE_OBJECTS = {
+    tree: [2.4, 2.4], hedge: [4, 1], bench: [1.8, 0.8], shelter: [3.2, 2.4],
+    flowerbed: [3, 3], lamp: [0.5, 0.5], path: [6, 2],
+};
+/** Things that may touch a building, the car park or the walkway. */
+const OBJECTS_ANYWHERE = new Set(["lamp", "path", "bench"]);
 const ROW_D = ROOM_D * 2 + CORRIDOR + 9;   // a row of buildings with rooms, path to the walkway included
 const SNAP = 0.5;       // the edit mode moves things by half metres
 const snap = (v) => Math.round(v / SNAP) * SNAP;
@@ -247,6 +268,8 @@ export class CareTwinScene {
         this.zoneByKind = new Map();
         this.areaViews = new Map();
         this.buildingViews = new Map();
+        this.floorById = new Map();     // the floors of the buildings mode that are records
+        this.floorByKey = new Map();
         this.figures = new Map();
 
         const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -303,6 +326,8 @@ export class CareTwinScene {
         this.zoneByKind.clear();
         this.areaViews.clear();
         this.buildingViews.clear();
+        this.floorById.clear();
+        this.floorByKey.clear();
         this.figures.clear();
         this.pickables = [];
         this.billboards = [];
@@ -366,7 +391,7 @@ export class CareTwinScene {
             this.obstacles = [
                 ...[...this.buildingViews.values()].map((b) => (
                     rectOf(b.origin, b.angle, -1, b.length, -b.depth / 2 - 0.5, b.depth / 2 + 0.5))),
-                this.parking && rectOf(this.parking, this.parking.angle, 1, 1 + LOT_W, -7, 7),
+                this.parking && this._lotRect(this.parking),
                 this.hubRect,
             ].filter(Boolean);
             this._buildGround();
@@ -381,6 +406,7 @@ export class CareTwinScene {
             this._buildHub();
         }
         this._buildOutside();
+        this._buildObjects();
 
         this.geo = {
             distance: (fromRoom, toRoom) => this._pathLength(this._route(
@@ -540,6 +566,14 @@ export class CareTwinScene {
                         : ZONE_W,
                 }));
                 f.length = BHUB + f.slots * ROOM_W + f.cells.reduce((sum, c) => sum + c.width, 0);
+                f.free = this._freeFloor(b, f);
+                if (f.free) {
+                    f.length = f.free.bounds.x1;
+                }
+                this.floorByKey.set(f.key, f);
+                if (f.id) {
+                    this.floorById.set(f.id, f);
+                }
                 if (f.rooms.length) {
                     const wing = { key: f.key, floor: f, building: b, level: f.level, sector: false, rooms: f.rooms };
                     const along = [...f.rooms].sort((x, y) => x._cell.side - y._cell.side || x._cell.slot - y._cell.slot);
@@ -558,7 +592,27 @@ export class CareTwinScene {
             b.length = Math.max(BHUB + 8, ...floors.map((f) => f.length));
             // Its ground in its own frame: the lift end at the origin, the door 2.6 m before it.
             b.local = { x0: -2.6, x1: b.length, z0: -b.depth / 2 - 0.5, z1: b.depth / 2 + 0.5 };
+            const drawn = floors.filter((f) => f.free);
+            if (drawn.length) {
+                // Drawn floors: the ground the spaces take, and the way in of a drawn ground floor.
+                const parts = drawn.map((f) => f.free.bounds);
+                if (drawn.length < floors.length) {
+                    parts.push({ x0: -2.1, x1: b.length - 0.5, z0: -b.depth / 2, z1: b.depth / 2 });
+                }
+                const ground = floors.find((f) => f.level === 0);
+                b.exitLocal = ground?.free ? exitOf(ground.free.spaces, (s) => this._exitRank(ground, s)) : null;
+                if (b.exitLocal) {
+                    const e = b.exitLocal.exit;
+                    parts.push({ x0: e.x, x1: e.x, z0: e.z, z1: e.z });
+                }
+                b.local = {
+                    x0: Math.min(...parts.map((r) => r.x0)) - 0.5, x1: Math.max(...parts.map((r) => r.x1)) + 0.5,
+                    z0: Math.min(...parts.map((r) => r.z0)) - 0.5, z1: Math.max(...parts.map((r) => r.z1)) + 0.5,
+                };
+                b.length = Math.max(b.length, b.local.x1);
+            }
             b.angle = 0;
+            b.flip = false;
             this.buildingViews.set(b.key, b);
         }
         // The floor a sector's team waits on: the one holding most of its rooms.
@@ -620,10 +674,12 @@ export class CareTwinScene {
         for (const b of placed) {
             b.origin = new THREE.Vector3(b.plan.x, 0, b.plan.z);
             b.angle = b.plan.angle || 0;
+            b.flip = Boolean(b.plan.flip);
         }
         const parked = !this.hasHub && placeOf(site.parking);
         if (parked) {
-            this.parking = { x: parked.x, z: parked.z, angle: parked.angle || 0 };
+            const { cols, rows } = lotSize(parked);
+            this.parking = { x: parked.x, z: parked.z, angle: parked.angle || 0, cols, rows };
         }
         if (this.hasHub) {
             // The common building with its car park under the reception: they stay on the walkway.
@@ -662,13 +718,171 @@ export class CareTwinScene {
 
     /** The ground a building takes, its door included. */
     _rectOf(b) {
-        return rectOf(b.origin, b.angle, b.local.x0, b.local.x1, b.local.z0, b.local.z1);
+        return this._bRect(b, b.local.x0, b.local.x1, b.local.z0, b.local.z1);
+    }
+
+    /** A rectangle of a building's frame on the ground of the world: turned, and mirrored with it. */
+    _bRect(b, x0, x1, z0, z1) {
+        return b.flip ? rectOf(b.origin, b.angle, x0, x1, -z1, -z0) : rectOf(b.origin, b.angle, x0, x1, z0, z1);
+    }
+
+    /**
+     * The free plan of a floor as the scene draws it, or null: the spaces of
+     * the plan whose room or area is still on this floor, then the rooms and
+     * areas new to it, east of the rest, a door on their west side.
+     */
+    _freeFloor(b, f) {
+        if (!f.id || !f.plan?.free) {
+            return null;
+        }
+        const rooms = new Map(f.rooms.map((r) => [r.id, r]));
+        const areas = new Map(f.areas.map((a) => [a.id, a]));
+        const spaces = [];
+        for (const s of f.plan.spaces || []) {
+            const pool = s.type === "room" ? rooms : s.type === "area" ? areas : null;
+            if (pool && !pool.delete(s.id)) {
+                continue; // moved to another floor, or gone
+            }
+            spaces.push({
+                type: s.type, id: s.id, x: s.x, z: s.z, w: s.w, d: s.d,
+                doors: (s.doors || []).map((door) => ({ side: door.side, at: door.at || 0 })),
+            });
+        }
+        let east = spaces.length ? boundsOf(spaces).x1 : BHUB;
+        for (const room of rooms.values()) {
+            spaces.push({ type: "room", id: room.id, x: east + ROOM_W / 2, z: 0, w: ROOM_W, d: ROOM_D, doors: [{ side: "w", at: 0 }] });
+            east += ROOM_W;
+        }
+        for (const area of areas.values()) {
+            const w = area.surface ? Math.round(Math.min(AREA_MAX, Math.max(AREA_MIN, area.surface / AREA_D)) * 2) / 2 : ZONE_W;
+            spaces.push({ type: "area", id: area.id, x: east + w / 2, z: 0, w, d: AREA_D, doors: [{ side: "w", at: 0 }] });
+            east += w;
+        }
+        return { spaces, bounds: boundsOf(spaces), grid: new FloorGrid(spaces) };
+    }
+
+    /** Which door of a drawn ground floor is the way in: the reception's first, then a corridor's. */
+    _exitRank(f, s) {
+        if (s.type === "area") {
+            return f.areas.find((a) => a.id === s.id)?.kind === "reception" ? 0 : 2;
+        }
+        return s.type === "corridor" ? 1 : 3;
+    }
+
+    /** The name of a space of a drawn floor, as a message says it. */
+    _spaceName(f, s) {
+        if (s.type === "room") {
+            return f.rooms.find((r) => r.id === s.id)?.name || "";
+        }
+        if (s.type === "area") {
+            return f.areas.find((a) => a.id === s.id)?.name || "";
+        }
+        return this.labels.corridor || "—";
+    }
+
+    /**
+     * A floor laid out along its corridor, turned into a free plan that
+     * draws the same: the landing of the lift, the corridor, each room, each
+     * common area, and their doors.
+     */
+    freePlanOf(floorId) {
+        const f = this.floorById.get(floorId);
+        if (!f) {
+            return null;
+        }
+        if (f.free) {
+            return { free: true, spaces: f.free.spaces.map((s) => this._spaceCopy(s)) };
+        }
+        const depth = f.building.depth;
+        const roomsEnd = BHUB + f.slots * ROOM_W;
+        const spaces = [{
+            type: "corridor", x: (BHUB - 0.5) / 2, z: 0, w: BHUB + 0.5, d: depth,
+            doors: f.level === 0 ? [{ side: "w", at: 0 }] : [],
+        }];
+        if (f.slots) {
+            spaces.push({ type: "corridor", x: (BHUB + roomsEnd) / 2, z: 0, w: roomsEnd - BHUB, d: CORRIDOR, doors: [] });
+        }
+        for (const room of f.rooms) {
+            const { side, slot } = room._cell;
+            spaces.push({
+                type: "room", id: room.id, x: BHUB + slot * ROOM_W + ROOM_W / 2, z: side * (CORRIDOR / 2 + ROOM_D / 2),
+                w: ROOM_W, d: ROOM_D, doors: [{ side: side < 0 ? "s" : "n", at: 0 }],
+            });
+        }
+        let x = roomsEnd;
+        for (const cell of f.cells) {
+            spaces.push({ type: "area", id: cell.area.id, x: x + cell.width / 2, z: 0, w: cell.width, d: depth, doors: [{ side: "w", at: 0 }] });
+            x += cell.width;
+        }
+        return { free: true, spaces };
+    }
+
+    _spaceCopy(s) {
+        const copy = { type: s.type, x: s.x, z: s.z, w: s.w, d: s.d, doors: s.doors.map((door) => ({ ...door })) };
+        if (s.type !== "corridor") {
+            copy.id = s.id;
+        }
+        return copy;
+    }
+
+    /** What the edit bar calls a selected space: its room, its area, or « Corridor ». */
+    spaceLabel(key) {
+        const found = this._spaceOf(key);
+        return found ? this._spaceName(found.f, found.s) : "";
+    }
+
+    buildingOfSpace(key) {
+        return this._spaceOf(key)?.f.building.key || null;
+    }
+
+    /** The floor an edit selection stands on at the level cut: `{id, free}`, or null. */
+    editFloor(key, level) {
+        if (key?.startsWith("space-")) {
+            const f = this.floorById.get(Number(key.split("-")[1]));
+            return f ? { id: f.id, free: true } : null;
+        }
+        const b = this.buildingViews.get(key);
+        const f = b && level !== null && b.floors.find((x) => x.level === level);
+        return f?.id ? { id: f.id, free: Boolean(f.free) } : null;
+    }
+
+    /** Where a new space of w by d fits on a drawn floor: beside `near`, else east of everything. */
+    freeSpaceSpot(floorId, w, d, near = null) {
+        const f = this.floorById.get(floorId);
+        if (!f?.free) {
+            return null;
+        }
+        const spaces = f.free.spaces;
+        const tries = [];
+        if (near) {
+            const e = edgesOf(near);
+            tries.push(
+                { x: e.x1 + w / 2, z: near.z }, { x: near.x, z: e.z1 + d / 2 },
+                { x: e.x0 - w / 2, z: near.z }, { x: near.x, z: e.z0 - d / 2 },
+            );
+        }
+        const b = f.free.bounds;
+        tries.push({ x: b.x1 + w / 2, z: (b.z0 + b.z1) / 2 }, { x: (b.x0 + b.x1) / 2, z: b.z1 + d / 2 });
+        for (const t of tries) {
+            const space = { type: "corridor", x: snap(t.x), z: snap(t.z), w, d, doors: [] };
+            if (!spaces.some((s) => overlaps(s, space))) {
+                return space;
+            }
+        }
+        return { type: "corridor", x: snap(b.x1 + w / 2 + 1), z: 0, w, d, doors: [] };
     }
 
     /** The ground the car park takes, from its entrance. */
     _parkingRect() {
         const p = this.parking;
-        return rectOf(p, p.angle, -1, 1 + LOT_W, -7, 7);
+        const { w, d } = lotSize(p);
+        return rectOf(p, p.angle, -1, 1 + w, -d / 2, d / 2);
+    }
+
+    /** The asphalt of the car park alone, without its entrance. */
+    _lotRect(p) {
+        const { w, d } = lotSize(p);
+        return rectOf(p, p.angle, 1, 1 + w, -d / 2, d / 2);
     }
 
     /**
@@ -838,8 +1052,11 @@ export class CareTwinScene {
         );
     }
 
-    _buildRoom(group, batch, wing, room, cx, cz, side) {
+    _buildRoom(group, batch, wing, room, cx, cz, side, size = null) {
         const m = this.materials;
+        // A room of a drawn floor has its own size, and the floor draws its walls.
+        const ROOM_W = size ? size.w : ROOM_W_DEFAULT;
+        const ROOM_D = size ? size.d : ROOM_D_DEFAULT;
         const g = new THREE.Group();
         g.position.set(cx, SLAB, cz);
         group.add(g);
@@ -855,13 +1072,15 @@ export class CareTwinScene {
         // Walls, in the wing's frame for the batch.
         const back = side * (ROOM_D / 2);
         const front = -side * (ROOM_D / 2);
-        batch.wall(m, ROOM_W, WALL_T, cx, cz + back);
-        batch.wall(m, WALL_T, ROOM_D, cx - ROOM_W / 2, cz);
-        batch.wall(m, WALL_T, ROOM_D, cx + ROOM_W / 2, cz);
-        const door = 1.3;
-        const seg = (ROOM_W - door) / 2;
-        batch.wall(m, seg, WALL_T, cx - ROOM_W / 2 + seg / 2, cz + front);
-        batch.wall(m, seg, WALL_T, cx + ROOM_W / 2 - seg / 2, cz + front);
+        if (!size) {
+            batch.wall(m, ROOM_W, WALL_T, cx, cz + back);
+            batch.wall(m, WALL_T, ROOM_D, cx - ROOM_W / 2, cz);
+            batch.wall(m, WALL_T, ROOM_D, cx + ROOM_W / 2, cz);
+            const door = 1.3;
+            const seg = (ROOM_W - door) / 2;
+            batch.wall(m, seg, WALL_T, cx - ROOM_W / 2 + seg / 2, cz + front);
+            batch.wall(m, seg, WALL_T, cx + ROOM_W / 2 - seg / 2, cz + front);
+        }
 
         const residents = this.residentsByRoom.get(room.id) || [];
         const beds = Math.min(Math.max(room.capacity, residents.length, 1), 3);
@@ -906,7 +1125,7 @@ export class CareTwinScene {
         number.position.set(0, 0.05, front - side * 0.9);
         g.add(number);
 
-        g.updateMatrixWorld(true);
+        g.updateWorldMatrix(true, false); // its holder too, on a drawn floor
         const world = (v) => g.localToWorld(v.clone());
         this.roomViews.set(room.id, {
             room, group: g, floorMat, beds: bedViews, wingKey: wing.key, order: room._order,
@@ -930,28 +1149,39 @@ export class CareTwinScene {
         const group = new THREE.Group();
         group.position.set(o.x, 0, o.z);
         group.rotation.y = THREE.MathUtils.degToRad(b.angle);
+        // Mirrored: the north side of the corridor goes south, the lift and the door stay.
+        group.scale.z = b.flip ? -1 : 1;
         group.userData.editKey = b.key;
         this.root.add(group);
         b.group = group;
-        // A point of the building, in the world: its frame turns with it.
-        const at = (x, y, z) => toWorld(o, b.angle, x, y, z);
+        // A point of the building, in the world: its frame turns (and flips) with it.
+        const flip = b.flip ? -1 : 1;
+        const at = (x, y, z) => toWorld(o, b.angle, x, y, z * flip);
         b.at = at;
-        b.edge = at(-0.9, SLAB, 0);
-        b.exit = at(-2.6, 0, 0);
+        const way = b.exitLocal;   // a drawn ground floor: its door to the outside
+        b.edge = way ? at(way.edge.x, SLAB, way.edge.z) : at(-0.9, SLAB, 0);
+        b.exit = way ? at(way.exit.x, 0, way.exit.z) : at(-2.6, 0, 0);
         const spur = this._spur(b.exit);
         b.walk = spur[spur.length - 1];
         this._lane([b.exit, ...spur]);
-        const door = at(-0.5, 0, 0);
+        const door = way ? at(way.door.x, 0, way.door.z) : at(-0.5, 0, 0);
         this._path(b.exit.x, b.exit.z, door.x, door.z, 1.4);
+        // A single level drawn freely has no lift: its hub is the way in.
+        b.lift = !(b.floors.length === 1 && b.floors[0].free);
         const byLevel = new Map(b.floors.map((f) => [f.level, f]));
         for (const f of b.floors) {
             const y = f.level * STOREY + SLAB;
             f.y0 = f.level * STOREY;
-            f.hub = at(2.2, y, 0);
+            f.hub = b.lift ? at(2.2, y, 0) : b.edge;
             f.liftDoor = at(LIFT_X, y, 1.2);
             f.liftIn = at(LIFT_X, y, LIFT_Z);
         }
         const ground = byLevel.get(0);
+        // On a drawn ground floor, the way from the lift to the door is found on its grid.
+        const across = ground.free && ground.hub !== b.edge
+            ? ground.free.grid.way({ x: 2.2, z: 0 }, way ? way.edge : { x: -0.9, z: 0 }) || []
+            : [];
+        b.groundWay = across.map((p) => at(p.x, SLAB, p.z));
         for (const f of b.floors) {
             const chain = [f.hub];
             if (f !== ground) {
@@ -964,17 +1194,143 @@ export class CareTwinScene {
                 }
                 chain.push(ground.liftIn, ground.liftDoor, ground.hub);
             }
-            f.chain = [...chain, b.edge, b.exit, ...spur];
+            f.chain = [...chain, ...b.groundWay, ...(chain[chain.length - 1] === b.edge ? [] : [b.edge]), b.exit, ...spur];
         }
         const top = b.floors[b.floors.length - 1];
-        b.floors.forEach((f, i) => this._buildFloor(b, f, i ? b.floors[i - 1] : null, f === top));
+        b.floors.forEach((f, i) => (f.free ? this._buildFreeFloor : this._buildFloor).call(
+            this, b, f, i ? b.floors[i - 1] : null, f === top
+        ));
         const label = labelSprite(b.name.toUpperCase(), 1.5, { font: LABEL_FONT });
-        label.position.set(b.length / 2, top.y0 + SLAB + 4.4, 0);
+        label.position.set((b.local.x0 + b.local.x1) / 2, top.y0 + SLAB + 4.4, (b.local.z0 + b.local.z1) / 2);
         group.add(label);
         this._billboard(label, 12, 28);
         b.label = label;
         // From the ground up: the basements are under the lawn in every view but their own.
-        b.box = boxOf(rectOf(o, b.angle, -3, b.length + 1, -b.depth / 2 - 1, b.depth / 2 + 1), 0, top.y0 + 3);
+        b.box = boxOf(this._bRect(b, b.local.x0 - 0.4, b.local.x1 + 1, b.local.z0 - 0.5, b.local.z1 + 0.5), 0, top.y0 + 3);
+        group.updateWorldMatrix(true, false); // the grids read the world through it
+    }
+
+    /**
+     * A floor drawn space by space: its slab under all of them, the walls
+     * once each with their doors, the rooms turned to face their door, the
+     * common areas furnished, the lift when the building has levels.
+     */
+    _buildFreeFloor(b, f, below, isTop) {
+        const m = this.materials;
+        const group = new THREE.Group();
+        group.position.set(0, f.y0, 0);
+        b.group.add(group);
+        f.group = group;
+        f.topLabels = [];
+        f.doors = [];
+        const batch = new Batch();
+        const r = f.free.bounds;
+        const [cx, cz, w, d] = [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, r.x1 - r.x0, r.z1 - r.z0];
+        batch.box(m.slab, w + 1, SLAB, d + 1, cx, SLAB / 2, cz, false);
+        if (below) {
+            const h = (f.level - below.level) * STOREY - SLAB;
+            for (const [x, z] of [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]]) {
+                batch.box(m.column, 0.3, h, 0.3, x, -h / 2, z);
+            }
+        }
+        if (b.lift) {
+            const shaft = isTop ? 2.4 : STOREY - SLAB;
+            batch.box(m.glass, 2, shaft, 2, LIFT_X, SLAB + shaft / 2, LIFT_Z, false);
+            batch.box(m.navy, 2.1, 0.06, 2.1, LIFT_X, SLAB + shaft, LIFT_Z, false);
+        }
+        const name = f.name || (f.level ? "" : this.labels.groundFloor || "");
+        if (name) {
+            const label = labelSprite(name.toUpperCase(), 1.1, { font: LABEL_FONT });
+            label.position.set(cx, SLAB + 3.1, r.z0 - 1.5);
+            group.add(label);
+            this._billboard(label, 10, 22);
+            f.topLabels.push(label);
+        }
+        for (const wall of wallsOf(f.free.spaces, WALL_T)) {
+            batch.wall(m, wall.w, wall.d, wall.x, wall.z);
+        }
+        const wing = this.wingByKey.get(f.key);
+        if (wing) {
+            const o = b.origin;
+            const corridor = f.free.spaces.find((s) => s.type === "corridor");
+            wing.origin = new THREE.Vector3(o.x, f.y0, o.z);
+            wing.length = r.x1;
+            wing.station = corridor ? b.at(corridor.x, f.y0 + SLAB, corridor.z) : f.hub;
+            wing.hubCorridor = f.hub;
+            wing.chain = f.chain;
+            wing.box = boxOf(this._bRect(b, r.x0 - 0.5, r.x1 + 0.5, r.z0 - 0.5, r.z1 + 0.5), f.y0, f.y0 + 3);
+        }
+        for (const s of f.free.spaces) {
+            if (s.type === "room") {
+                const room = f.rooms.find((x) => x.id === s.id);
+                if (room && wing) {
+                    this._buildFreeRoom(group, wing, room, s);
+                }
+            } else if (s.type === "area") {
+                const area = f.areas.find((x) => x.id === s.id);
+                if (area) {
+                    this._buildFreeArea(group, batch, b, f, s, area);
+                }
+            }
+        }
+        batch.flush(group);
+        f.box = boxOf(this._bRect(b, r.x0 - 0.5, r.x1 + 0.5, r.z0 - 0.5, r.z1 + 0.5), f.y0, f.y0 + 3);
+    }
+
+    /** A room of a drawn floor: the room of a corridor, turned so that its door faces its first door. */
+    _buildFreeRoom(group, wing, room, s) {
+        const door = s.doors[0] || { side: "n", at: 0 };
+        const turn = { n: 0, s: Math.PI, e: -Math.PI / 2, w: Math.PI / 2 }[door.side];
+        const sideways = door.side === "e" || door.side === "w";
+        const holder = new THREE.Group();
+        holder.position.set(s.x, 0, s.z);
+        holder.rotation.y = turn;
+        group.add(holder);
+        const batch = new Batch();
+        this._buildRoom(holder, batch, wing, room, 0, 0, 1, { w: sideways ? s.d : s.w, d: sideways ? s.w : s.d });
+        batch.flush(holder);
+        // Its way in is its real door, wherever it stands on the wall.
+        const v = this.roomViews.get(room.id);
+        const p = doorPoint(s, door);
+        const b = wing.building;
+        const y = wing.floor.y0 + SLAB;
+        v.door = b.at(p.x, y, p.z);
+        v.corridor = b.at(p.x + p.nx * 1.2, y, p.z + p.nz * 1.2);
+    }
+
+    /** A common area of a drawn floor: its tinted floor, its name, its furniture, the zone people go to. */
+    _buildFreeArea(group, batch, b, f, s, area) {
+        const floorMat = new THREE.MeshStandardMaterial({ color: ZONE_TINTS[area.kind] || ZONE_TINTS.other, roughness: 0.9 });
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.2, s.w - 0.2), 0.04, Math.max(0.2, s.d - 0.2)), floorMat);
+        floor.position.set(s.x, SLAB + 0.02, s.z);
+        floor.receiveShadow = true;
+        floor.userData.pick = { kind: "area", id: area.id };
+        group.add(floor);
+        this.pickables.push(floor);
+        const label = labelSprite((area.name || "").toUpperCase(), 1.1, { font: LABEL_FONT });
+        label.position.set(s.x, SLAB + 3.1, s.z);
+        group.add(label);
+        this._billboard(label, 9, 20);
+        f.topLabels.push(label);
+        this._furnish(batch, area.kind, s.x, s.z, { width: s.w, depth: s.d, capacity: area.capacity });
+        const y = f.y0 + SLAB;
+        const lobby = b.at(s.x, y, s.z);
+        const [px, pz] = ZONE_POINT[area.kind] || ZONE_POINT.other;
+        const keep = (v, half) => Math.max(-Math.max(0, half - 0.8), Math.min(Math.max(0, half - 0.8), v));
+        const key = `area-${area.id}`;
+        this.zones.set(key, {
+            key, kind: area.kind, areaId: area.id, floorKey: f.key, level: f.level, buildingKey: b.key,
+            point: b.at(s.x + keep(px, s.w / 2), y, s.z + keep(pz, s.d / 2)),
+            lobby,
+            inner: [lobby],
+            chain: [lobby, ...f.chain],
+            box: boxOf(this._bRect(b, s.x - s.w / 2, s.x + s.w / 2, s.z - s.d / 2, s.z + s.d / 2), f.y0, f.y0 + 3),
+        });
+        if (!this.zoneByKind.has(area.kind)) {
+            this.zoneByKind.set(area.kind, []);
+        }
+        this.zoneByKind.get(area.kind).push(key);
+        this.areaViews.set(area.id, { area, floorMat, zoneKey: key });
     }
 
     _buildFloor(b, f, below, isTop) {
@@ -1034,6 +1390,7 @@ export class CareTwinScene {
         f.doors = [];
         let x = roomsEnd;
         f.cells.forEach((cell, i) => {
+            cell.x0 = x; // where the edit mode finds it along the corridor
             this._buildArea(group, batch, b, f, cell, x, i === f.cells.length - 1);
             x += cell.width;
         });
@@ -1332,12 +1689,13 @@ export class CareTwinScene {
         }
         this.outside.add(group);
         this.parkingGroup = group;
-        const lot = new THREE.Mesh(new THREE.PlaneGeometry(LOT_W, 14), m.asphalt);
+        const size = lotSize(reception ? null : place);
+        const lot = new THREE.Mesh(new THREE.PlaneGeometry(size.w, size.d), m.asphalt);
         lot.rotation.x = -Math.PI / 2;
-        lot.position.set(1 + LOT_W / 2, 0.003, 0);
+        lot.position.set(1 + size.w / 2, 0.003, 0);
         lot.receiveShadow = true;
         group.add(lot);
-        const lotRect = rectOf(place, place.angle, 1, 1 + LOT_W, -7, 7);
+        const lotRect = this._lotRect({ ...place, cols: size.cols, rows: size.rows });
         this.parkingBox = boxOf(lotRect, 0, 1.5);
         this.entrance = new THREE.Vector3(place.x, 0, place.z);
         if (reception) {
@@ -1349,11 +1707,13 @@ export class CareTwinScene {
         }
         const lines = new Batch();
         this.cars = [];
-        for (let i = 0; i < PARKING_SPOTS; i++) {
-            const row = i % 2;
-            const col = Math.floor(i / 2);
+        for (let i = 0; i < size.cols * size.rows; i++) {
+            // Rows two by two around an aisle, from the north edge of the lot.
+            const line = i % size.rows;
+            const row = line % 2;
+            const col = Math.floor(i / size.rows);
             const x = 3 + col * SPOT;
-            const z = row ? 3.4 : -3.4;
+            const z = -size.d / 2 + BAY_D / 2 + Math.floor(line / 2) * BAY_D + (row ? 3.4 : -3.4);
             const car = makeCar(`car-${i}`);
             car.position.set(x, 0, z);
             car.rotation.y = row ? Math.PI : 0;
@@ -1407,6 +1767,130 @@ export class CareTwinScene {
         batch.flush(this.outside);
     }
 
+    /** The benches, hedges, shelters... the plan puts on the site (buildings mode only). */
+    _buildObjects() {
+        this.objects = [];
+        if (!this.buildingsMode) {
+            return;
+        }
+        (this.data.site?.objects || []).forEach((item, index) => {
+            if (!SITE_OBJECTS[item?.kind] || !Number.isFinite(item.x) || !Number.isFinite(item.z)) {
+                return;
+            }
+            const group = this._makeObject(item.kind, index);
+            group.position.set(item.x, 0, item.z);
+            group.rotation.y = THREE.MathUtils.degToRad(item.angle || 0);
+            group.userData.editKey = `object-${index}`;
+            this.outside.add(group);
+            this.objects.push({ kind: item.kind, x: item.x, z: item.z, angle: item.angle || 0, key: `object-${index}`, group });
+        });
+    }
+
+    _makeObject(kind, index) {
+        const m = this.materials;
+        const M = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
+        const mats = (this._objectMaterials ||= {
+            leaf: M("#7aae7c"),
+            soil: M("#8a6d55"),
+            roof: M("#0b1f4d"),
+            glass: new THREE.MeshStandardMaterial({ color: "#cfe0ff", transparent: true, opacity: 0.45, roughness: 0.2 }),
+            flowers: ["#ff7a8a", "#ffd166", "#b28dff", "#ffffff"].map(M),
+        });
+        const group = new THREE.Group();
+        const box = (mat, w, h, d, x, y, z) => {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+            mesh.position.set(x, y, z);
+            mesh.castShadow = true;
+            group.add(mesh);
+            return mesh;
+        };
+        if (kind === "tree") {
+            const tree = makeTree(`object-tree-${index}`);
+            tree.rotation.y = 0;
+            group.add(tree);
+        } else if (kind === "hedge") {
+            box(mats.leaf, 4, 1.2, 0.9, 0, 0.6, 0);
+        } else if (kind === "bench") {
+            box(m.wood, 1.8, 0.08, 0.45, 0, 0.45, 0);
+            box(m.wood, 1.8, 0.4, 0.06, 0, 0.75, -0.22);
+            for (const x of [-0.75, 0.75]) {
+                box(m.dark, 0.08, 0.45, 0.4, x, 0.22, 0);
+            }
+        } else if (kind === "shelter") {
+            for (const [x, z] of [[-1.5, -1.1], [1.5, -1.1], [-1.5, 1.1], [1.5, 1.1]]) {
+                box(m.dark, 0.1, 2.4, 0.1, x, 1.2, z);
+            }
+            box(mats.roof, 3.4, 0.12, 2.6, 0, 2.45, 0);
+            box(mats.glass, 3, 1.8, 0.04, 0, 1.2, -1.1);
+            box(m.wood, 2.6, 0.08, 0.4, 0, 0.45, -0.8);
+        } else if (kind === "flowerbed") {
+            const bed = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.3, 20), mats.soil);
+            bed.position.y = 0.15;
+            group.add(bed);
+            for (let i = 0; i < 14; i++) {
+                const h = hash(`bloom-${index}-${i}`);
+                const flower = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), mats.flowers[h % 4]);
+                const a = (i / 14) * Math.PI * 2;
+                const r = 0.4 + (h % 100) / 100;
+                flower.position.set(Math.cos(a) * r, 0.42, Math.sin(a) * r);
+                group.add(flower);
+            }
+        } else if (kind === "lamp") {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 8), m.dark);
+            post.position.y = 1.6;
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), m.bulb);
+            bulb.position.y = 3.3;
+            group.add(post, bulb);
+        } else if (kind === "path") {
+            const strip = new THREE.Mesh(new THREE.PlaneGeometry(6, 2), m.path);
+            strip.rotation.x = -Math.PI / 2;
+            strip.position.y = 0.02;
+            strip.receiveShadow = true;
+            group.add(strip);
+        }
+        return group;
+    }
+
+    /** The ground an object of the plan takes. */
+    _objectRect(o) {
+        const [w, d] = SITE_OBJECTS[o.kind];
+        return rectOf(o, o.angle, -w / 2, w / 2, -d / 2, d / 2);
+    }
+
+    /**
+     * Where a new object can stand, from (x, z) outwards in rings of 3 m:
+     * clear of the buildings, the car park, the walkway and the other objects
+     * (`_takenRects` lists the buildings, the car park and the common building first).
+     */
+    freeSpot(kind, x, z) {
+        // Two metres from a building or the car park, half a metre from another object.
+        const solid = [...this.buildingViews.values()].length + (this.parking ? 1 : 0) + (this.hubRect ? 1 : 0);
+        const taken = this._takenRects().map((r, i) => (i < solid
+            ? { minX: r.minX - 1.5, maxX: r.maxX + 1.5, minZ: r.minZ - 1.5, maxZ: r.maxZ + 1.5 } : r));
+        const walkway = { minX: -Infinity, maxX: Infinity, minZ: this.mainZ - 1.1, maxZ: this.mainZ + 1.1 };
+        for (let ring = 0; ring < 40; ring++) {
+            const steps = Math.max(1, ring * 8);
+            for (let i = 0; i < steps; i++) {
+                const a = (i / steps) * Math.PI * 2;
+                const spot = { kind, x: snap(x + Math.cos(a) * ring * 3), z: snap(z + Math.sin(a) * ring * 3), angle: 0 };
+                const r = this._objectRect(spot);
+                if (!taken.some((t) => overlap(t, r, 0.5)) && (OBJECTS_ANYWHERE.has(kind) || !overlap(r, walkway, 0.3))) {
+                    return { kind, x: spot.x, z: spot.z, angle: 0 };
+                }
+            }
+        }
+        return { kind, x: snap(x), z: snap(z), angle: 0 };
+    }
+
+    _takenRects() {
+        return [
+            ...[...this.buildingViews.values()].map((b) => this._rectOf(b)),
+            this.parking && this._parkingRect(),
+            this.hubRect,
+            ...(this.objects || []).map((o) => this._objectRect(o)),
+        ].filter(Boolean);
+    }
+
     // ================================================================= routing
 
     /** Anchors: {room, bed, kind} · {wing} · {zone} · {entrance}, plus an `offset`. */
@@ -1453,6 +1937,11 @@ export class CareTwinScene {
 
     /** Points from an anchor out to the main walkway: along the corridor, down the lift, out of the door. */
     _chainUp(a) {
+        const free = this._freeOf(a);
+        if (free) {
+            const start = this._anchorPoint(a);
+            return [start, ...this._way(free, start, free.hub), ...free.chain];
+        }
         if (a.room) {
             const v = this.roomViews.get(a.room);
             const w = v && this.wingByKey.get(v.wingKey);
@@ -1469,6 +1958,22 @@ export class CareTwinScene {
         return [this.entrance, ...this.entranceChain];
     }
 
+    /** The drawn floor an anchor stands on, or null. */
+    _freeOf(a) {
+        const key = this._floorKey(a);
+        const f = key && this.floorByKey.get(key);
+        return f?.free ? f : null;
+    }
+
+    /** The turning points between two points of a drawn floor, found on its grid (straight when none). */
+    _way(f, p, q) {
+        const b = f.building;
+        const from = b.group.worldToLocal(p.clone());
+        const to = b.group.worldToLocal(q.clone());
+        const y = f.y0 + SLAB;
+        return (f.free.grid.way({ x: from.x, z: from.z }, { x: to.x, z: to.z }) || []).map((t) => b.at(t.x, y, t.z));
+    }
+
     /** Two ways out, joined where they first meet (the same hub, lift or door), else end to end. */
     _join(up, down) {
         for (let i = 0; i < up.length; i++) {
@@ -1483,6 +1988,12 @@ export class CareTwinScene {
     _route(a, b) {
         if ((a.room && a.room === b.room) || (a.zone && a.zone === b.zone)) {
             return [this._anchorPoint(a), this._anchorPoint(b)];
+        }
+        const free = this._freeOf(a);
+        if (free && free === this._freeOf(b)) {
+            const start = this._anchorPoint(a);
+            const end = this._anchorPoint(b);
+            return [start, ...this._way(free, start, end), end];
         }
         const floor = this._floorKey(a);
         if (floor && floor === this._floorKey(b)) {
@@ -2007,33 +2518,87 @@ export class CareTwinScene {
 
     /** Where everything stands now, as the plan would keep it. */
     planNow() {
-        const place = (p, angle) => ({ x: p.x, z: p.z, angle: angle || 0 });
         const views = [...this.buildingViews.values()];
         return {
-            buildings: views.map((b) => ({ id: b.id, key: b.key, place: place(b.origin, b.angle) })),
+            buildings: views.map((b) => ({ id: b.id, key: b.key, place: this.placeOf(b.key) })),
             rooms: views.flatMap((b) => b.floors.flatMap((f) => f.rooms.map((r) => ({ id: r.id, cell: { ...r._cell } })))),
             walkway: this.mainZ,
-            parking: this.parking ? place(this.parking, this.parking.angle) : null,
+            parking: this.parking ? this.placeOf("parking") : null,
+            objects: (this.objects || []).map((o) => this.placeOf(o.key)),
+            floors: [...this.floorById.values()].filter((f) => f.free)
+                .map((f) => ({ id: f.id, plan: { free: true, spaces: f.free.spaces.map((s) => this._spaceCopy(s)) } })),
         };
+    }
+
+    /** The floor and the space of a `space-<floor id>-<rank>` key, or null. */
+    _spaceOf(key) {
+        const [, floorId, index] = key.split("-");
+        const f = this.floorById.get(Number(floorId));
+        const s = f?.free?.spaces[Number(index)];
+        return s ? { f, s, index: Number(index) } : null;
     }
 
     /** The place of a building or of the car park turned a quarter clockwise around its middle. */
     rotatedPlace(key) {
+        const now = this.placeOf(key);
+        if (!now) {
+            return null;
+        }
+        if (key.startsWith("space-")) {
+            // A quarter turn on itself: width and depth swap, the doors go round.
+            return {
+                ...now, w: now.d, d: now.w,
+                doors: now.doors.map((door) => ({ side: TURNED[door.side], at: door.side === "e" || door.side === "w" ? -door.at : door.at })),
+            };
+        }
+        if (key.startsWith("object-")) {
+            return { ...now, angle: (now.angle + 270) % 360 };
+        }
         let origin;
         let angle;
         let r;
         if (key === "parking") {
-            [origin, angle, r] = [this.parking, this.parking.angle, { x0: -1, x1: 1 + LOT_W, z0: -7, z1: 7 }];
+            const { w, d } = lotSize(this.parking);
+            [origin, angle, r] = [this.parking, this.parking.angle, { x0: -1, x1: 1 + w, z0: -d / 2, z1: d / 2 }];
         } else {
             const b = this.buildingViews.get(key);
             [origin, angle, r] = [b.origin, b.angle, b.local];
+            if (b.flip) {
+                r = { ...r, z0: -b.local.z1, z1: -b.local.z0 };
+            }
         }
         const cx = (r.x0 + r.x1) / 2;
         const cz = (r.z0 + r.z1) / 2;
         const middle = toWorld(origin, angle, cx, 0, cz);
         const turned = ((angle || 0) + 270) % 360;
         const offset = toWorld({ x: 0, z: 0 }, turned, cx, 0, cz);
-        return { x: middle.x - offset.x, z: middle.z - offset.z, angle: turned };
+        return { ...now, x: middle.x - offset.x, z: middle.z - offset.z, angle: turned };
+    }
+
+    /** The place of a building, the car park or an object as the plan keeps it, or null. */
+    placeOf(key) {
+        if (key === "parking") {
+            const p = this.parking;
+            if (!p) {
+                return null;
+            }
+            const { cols, rows } = lotSize(p);
+            return { x: p.x, z: p.z, angle: p.angle || 0, cols, rows };
+        }
+        if (key?.startsWith("object-")) {
+            const o = (this.objects || []).find((item) => item.key === key);
+            return o ? { kind: o.kind, x: o.x, z: o.z, angle: o.angle } : null;
+        }
+        if (key?.startsWith("space-")) {
+            const found = this._spaceOf(key);
+            return found ? this._spaceCopy(found.s) : null;
+        }
+        const b = this.buildingViews.get(key);
+        if (!b) {
+            return null;
+        }
+        const place = { x: b.origin.x, z: b.origin.z, angle: b.angle || 0 };
+        return b.flip ? { ...place, flip: true } : place;
     }
 
     /** Two things of the plan too close to each other, by name ({a, b}), or null. */
@@ -2049,8 +2614,43 @@ export class CareTwinScene {
             things.push({ name: this.labels.commonAreas || "—", rect: this.hubRect, onWalkway: true });
         }
         const walkway = { minX: -Infinity, maxX: Infinity, minZ: this.mainZ - 1.1, maxZ: this.mainZ + 1.1 };
-        for (let i = 0; i < things.length; i++) {
-            for (let j = i + 1; j < things.length; j++) {
+        // An object never stands in a building, on the car park or on another one; lamps, benches and paths go anywhere.
+        const solid = things.length;
+        for (const o of this.objects || []) {
+            if (OBJECTS_ANYWHERE.has(o.kind)) {
+                continue;
+            }
+            const rect = this._objectRect(o);
+            const name = this.labels.objects?.[o.kind] || o.kind;
+            const hit = things.find((t, i) => overlap(t.rect, rect, i < solid ? 0.3 : 0));
+            if (hit) {
+                return { a: name, b: hit.name };
+            }
+            if (overlap(rect, walkway, 0.3)) {
+                return { a: name, b: this.labels.walkway || "-" };
+            }
+            things.push({ name, rect });
+        }
+        for (const b of this.buildingViews.values()) {
+            for (const f of b.floors.filter((x) => x.free)) {
+                const spaces = f.free.spaces;
+                for (let i = 0; i < spaces.length; i++) {
+                    for (let j = i + 1; j < spaces.length; j++) {
+                        if (overlaps(spaces[i], spaces[j])) {
+                            return { a: this._spaceName(f, spaces[i]), b: this._spaceName(f, spaces[j]) };
+                        }
+                    }
+                }
+                if (b.lift && !(spaces.some((s) => inside(s, LIFT_X, 0, 0.3)) && spaces.some((s) => inside(s, LIFT_X, LIFT_Z, 0.5)))) {
+                    return { code: "lift", floor: f.name || this.labels.groundFloor || b.name };
+                }
+                if (f.level === 0 && !b.exitLocal) {
+                    return { code: "exit", building: b.name };
+                }
+            }
+        }
+        for (let i = 0; i < solid; i++) {
+            for (let j = i + 1; j < solid; j++) {
                 if (overlap(things[i].rect, things[j].rect, 2.5)) {
                     return { a: things[i].name, b: things[j].name };
                 }
@@ -2074,7 +2674,12 @@ export class CareTwinScene {
         }
         const key = this.editing && this.editSelection;
         const b = key && key !== "parking" ? this.buildingViews.get(key) : null;
-        const box = key === "parking" && this.parking ? boxOf(this._parkingRect(), 0, 2.2) : b?.box.clone();
+        const object = key && key.startsWith("object-") && (this.objects || []).find((o) => o.key === key);
+        const space = key && key.startsWith("space-") && this._spaceOf(key);
+        const box = object ? new THREE.Box3().setFromObject(object.group).expandByScalar(0.3)
+            : space ? boxOf(this._bRect(space.f.building, space.s.x - space.s.w / 2, space.s.x + space.s.w / 2,
+                space.s.z - space.s.d / 2, space.s.z + space.s.d / 2), space.f.y0 + SLAB, space.f.y0 + SLAB + 1.4)
+            : key === "parking" && this.parking ? boxOf(this._parkingRect(), 0, 2.2) : b?.box.clone();
         if (!box) {
             return;
         }
@@ -2087,7 +2692,7 @@ export class CareTwinScene {
             new THREE.MeshBasicMaterial({ color: "#0f43ff", transparent: true, opacity: 0.14, depthWrite: false })
         );
         floor.rotation.x = -Math.PI / 2;
-        floor.position.set(center.x, 0.04, center.z);
+        floor.position.set(center.x, box.min.y + 0.04, center.z);
         group.add(floor);
         this.scene.add(group);
         this.editHelper = group;
@@ -2113,6 +2718,9 @@ export class CareTwinScene {
             if (key === "walkway" || key === "parking") {
                 return { ...grab, kind: key };
             }
+            if (key.startsWith("object-")) {
+                return { ...grab, kind: "object" };
+            }
             const b = this.buildingViews.get(key);
             if (this.levelCut === null) {
                 return b ? { ...grab, kind: "building", building: b } : null;
@@ -2123,10 +2731,31 @@ export class CareTwinScene {
                 return null;
             }
             const local = b.group.worldToLocal(hit.point.clone());
+            if (f.free) {
+                // A drawn floor: any of its spaces moves on it.
+                let index = spaceAt(f.free.spaces, local.x, local.z);
+                if (index < 0) {
+                    index = spaceAt(f.free.spaces, local.x, local.z, 0.4); // its wall, from outside
+                }
+                if (index < 0) {
+                    return null;
+                }
+                const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(f.y0 + SLAB));
+                const at = this.raycaster.ray.intersectPlane(plane, new THREE.Vector3()) || hit.point.clone();
+                return { ...grab, kind: "space", key: `space-${f.id}-${index}`, building: b, floor: f, index, plane,
+                    start: b.group.worldToLocal(at.clone()) };
+            }
             const room = f.rooms.find((r) => Math.abs(local.x - (BHUB + r._cell.slot * ROOM_W + ROOM_W / 2)) <= ROOM_W / 2
                 && Math.abs(local.z - r._cell.side * (CORRIDOR / 2 + ROOM_D / 2)) <= ROOM_D / 2);
             if (!room) {
-                return null;
+                // A common area: it changes places with the others of its floor.
+                const cell = f.cells.find((c) => local.x >= c.x0 && local.x <= c.x0 + c.width && Math.abs(local.z) <= b.depth / 2 + 0.5);
+                if (!cell) {
+                    return null;
+                }
+                const y = f.y0 + SLAB;
+                return { ...grab, kind: "area", building: b, floor: f, cell, target: null,
+                    plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -y) };
             }
             const y = f.y0 + SLAB;
             const start = hit.point.clone();
@@ -2151,6 +2780,14 @@ export class CareTwinScene {
         }
         if (grab.kind === "room") {
             this._roomTarget(grab, p);
+            return;
+        }
+        if (grab.kind === "area") {
+            this._areaTarget(grab, p);
+            return;
+        }
+        if (grab.kind === "space") {
+            this._spaceTarget(grab, p);
             return;
         }
         grab.dx = grab.kind === "walkway" ? 0 : snap(p.x - grab.start.x);
@@ -2182,7 +2819,63 @@ export class CareTwinScene {
         }
     }
 
+    /** Where a dragged space would land on its floor, by half metres, framed in blue. */
+    _spaceTarget(grab, p) {
+        const { building: b, floor: f } = grab;
+        const s = f.free.spaces[grab.index];
+        const local = b.group.worldToLocal(p.clone());
+        grab.dx = snap(local.x - grab.start.x);
+        grab.dz = snap(local.z - grab.start.z);
+        if (!grab.marker) {
+            grab.marker = new THREE.Mesh(
+                new THREE.BoxGeometry(Math.max(0.3, s.w - 0.2), 0.5, Math.max(0.3, s.d - 0.2)),
+                new THREE.MeshBasicMaterial({ color: "#0f43ff", transparent: true, opacity: 0.35, depthWrite: false })
+            );
+            f.group.add(grab.marker);
+        }
+        grab.marker.position.set(s.x + grab.dx, SLAB + 0.3, s.z + grab.dz);
+    }
+
+    /** The common area a dragged one would take the place of, framed in blue. */
+    _areaTarget(grab, p) {
+        const { building: b, floor: f } = grab;
+        const local = b.group.worldToLocal(p.clone());
+        const target = f.cells.find((c) => local.x >= c.x0 && local.x <= c.x0 + c.width && Math.abs(local.z) <= b.depth / 2 + 2);
+        grab.target = target && target !== grab.cell ? target : null;
+        if (!grab.marker) {
+            grab.marker = new THREE.Mesh(
+                new THREE.BoxGeometry(1, 0.5, b.depth - 0.3),
+                new THREE.MeshBasicMaterial({ color: "#0f43ff", transparent: true, opacity: 0.35, depthWrite: false })
+            );
+            f.group.add(grab.marker);
+        }
+        grab.marker.visible = Boolean(grab.target);
+        if (grab.target) {
+            grab.marker.scale.x = grab.target.width - 0.3;
+            grab.marker.position.set(grab.target.x0 + grab.target.width / 2, SLAB + 0.3, 0);
+        }
+    }
+
     _editDrop(grab) {
+        if (grab.kind === "space") {
+            this._editCancel(grab);
+            if (grab.dx || grab.dz) {
+                const s = grab.floor.free.spaces[grab.index];
+                this.onEdit({ type: "move", key: grab.key, place: { ...this._spaceCopy(s), x: s.x + grab.dx, z: s.z + grab.dz } });
+            }
+            return;
+        }
+        if (grab.kind === "area") {
+            this._editCancel(grab);
+            if (grab.target) {
+                // Dropped on another area: it takes that place, the others close up.
+                const ids = grab.floor.cells.map((c) => c.area.id).filter((id) => id !== grab.cell.area.id);
+                const at = grab.floor.cells.indexOf(grab.target);
+                ids.splice(at, 0, grab.cell.area.id); // moving right, it lands after the target; left, before
+                this.onEdit({ type: "areas", ids });
+            }
+            return;
+        }
         if (grab.kind === "room") {
             this._editCancel(grab);
             const cell = grab.cell;
@@ -2201,9 +2894,8 @@ export class CareTwinScene {
             this.onEdit({ type: "walkway", z: this.mainZ + grab.dz });
             return;
         }
-        const now = grab.kind === "parking" ? this.parking : { x: grab.building.origin.x, z: grab.building.origin.z };
-        const angle = grab.kind === "parking" ? this.parking.angle : grab.building.angle;
-        this.onEdit({ type: "move", key: grab.key, place: { x: now.x + grab.dx, z: now.z + grab.dz, angle } });
+        const now = this.placeOf(grab.key);
+        this.onEdit({ type: "move", key: grab.key, place: { ...now, x: now.x + grab.dx, z: now.z + grab.dz } });
     }
 
     /** A drag let go of without a change: everything back where it was. */
@@ -2214,7 +2906,7 @@ export class CareTwinScene {
             grab.marker.material.dispose();
             grab.marker = null;
         }
-        if (grab.kind !== "room") {
+        if (!["room", "area", "space"].includes(grab.kind)) {
             grab.object.position.copy(grab.origin);
         }
         this.editHelper?.position.set(0, 0, 0);
@@ -2459,14 +3151,23 @@ export class CareTwinScene {
         let drag = null;
         el.addEventListener("contextmenu", (e) => e.preventDefault());
         el.addEventListener("pointerdown", (e) => {
-            drag = { x: e.clientX, y: e.clientY, button: e.button, moved: false, pan: e.button === 2 || e.shiftKey };
-            if (this.editing && e.button === 0 && !e.shiftKey) {
+            // Right or middle button, or Shift, Ctrl or Space held: the view slides instead of turning.
+            const pan = e.button === 1 || e.button === 2 || e.shiftKey || e.ctrlKey || e.metaKey || this.panKey;
+            drag = { x: e.clientX, y: e.clientY, button: e.button, moved: false, pan };
+            if (this.editing && e.button === 0 && !pan) {
                 drag.grab = this._editTarget(e);
-                if (drag.grab && (drag.grab.kind === "building" || drag.grab.kind === "parking")) {
+                if (drag.grab && ["building", "parking", "object", "space"].includes(drag.grab.kind)) {
                     this.onEdit({ type: "select", key: drag.grab.key });
+                } else if (drag.grab && (drag.grab.kind === "room" || drag.grab.kind === "area")) {
+                    // A floor laid out along its corridor: its building, for « Free plan ».
+                    this.onEdit({ type: "select", key: drag.grab.building.key });
                 }
             }
-            el.setPointerCapture(e.pointerId);
+            try {
+                el.setPointerCapture(e.pointerId);
+            } catch {
+                // a pointer the browser no longer tracks: the drag works without capture
+            }
         });
         el.addEventListener("pointermove", (e) => {
             if (drag && e.buttons === 0) {
@@ -2494,16 +3195,10 @@ export class CareTwinScene {
             }
             drag.x = e.clientX;
             drag.y = e.clientY;
-            const w = this.rig.want;
             if (drag.pan) {
-                this.rig.follow = null;
-                const k = w.radius / 900;
-                const right = new THREE.Vector3(Math.cos(w.theta), 0, -Math.sin(w.theta));
-                const forward = new THREE.Vector3(Math.sin(w.theta), 0, Math.cos(w.theta));
-                w.target.addScaledVector(right, -dx * k).addScaledVector(forward, -dy * k);
+                this.panBy(dx, dy);
             } else {
-                w.theta -= dx * 0.005;
-                w.phi = Math.min(1.45, Math.max(0.2, w.phi - dy * 0.004));
+                this.turnBy(dx, dy);
             }
         });
         el.addEventListener("pointerup", (e) => {
@@ -2528,13 +3223,76 @@ export class CareTwinScene {
             }
             drag = null;
         });
+        el.addEventListener("dblclick", (e) => {
+            // On a drawn floor, a double-click by a wall opens a door there, or closes it.
+            if (!this.editing || this.levelCut === null) {
+                return;
+            }
+            const grab = this._editTarget(e);
+            if (grab?.kind === "space") {
+                const s = grab.floor.free.spaces[grab.index];
+                this.onEdit({ type: "door", key: grab.key, ...doorNear(s, grab.start.x, grab.start.z) });
+            }
+        });
         el.addEventListener("pointerleave", () => this.onHover(null));
         el.addEventListener("wheel", (e) => {
             e.preventDefault();
             this.onInteract();
-            const w = this.rig.want;
-            w.radius = Math.min(600, Math.max(7, w.radius * (1 + Math.sign(e.deltaY) * 0.12)));
+            this.zoomBy(Math.sign(e.deltaY));
         }, { passive: false });
+    }
+
+    /** The view slides over the ground by so many pixels (a drag, or the arrow keys). */
+    panBy(dx, dy) {
+        const w = this.rig.want;
+        this.rig.follow = null;
+        const k = w.radius / 900;
+        const right = new THREE.Vector3(Math.cos(w.theta), 0, -Math.sin(w.theta));
+        const forward = new THREE.Vector3(Math.sin(w.theta), 0, Math.cos(w.theta));
+        w.target.addScaledVector(right, -dx * k).addScaledVector(forward, -dy * k);
+    }
+
+    /** The view turns around its target, and tilts. */
+    turnBy(dx, dy) {
+        const w = this.rig.want;
+        w.theta -= dx * 0.005;
+        w.phi = Math.min(1.45, Math.max(0.2, w.phi - dy * 0.004));
+    }
+
+    zoomBy(sign) {
+        const w = this.rig.want;
+        w.radius = Math.min(600, Math.max(7, w.radius * (1 + sign * 0.12)));
+    }
+
+    /** Space or Ctrl held: a left drag slides the view. */
+    setPanKey(on) {
+        this.panKey = on;
+        this.renderer.domElement.style.cursor = on ? "grab" : "";
+    }
+
+    /**
+     * The place of a building or of the car park moved by whole metres along
+     * the screen: "right" is the ground axis nearest to the right of the screen.
+     */
+    nudgedPlace(key, right, down) {
+        const theta = this.rig.want.theta;
+        const axis = (x, z) => (Math.abs(x) >= Math.abs(z) ? [Math.sign(x), 0] : [0, Math.sign(z)]);
+        const [rx, rz] = axis(Math.cos(theta), -Math.sin(theta));
+        const [fx, fz] = axis(Math.sin(theta), Math.cos(theta));
+        const now = this.placeOf(key);
+        if (!now) {
+            return null;
+        }
+        const dx = rx * right + fx * down;
+        const dz = rz * right + fz * down;
+        if (key.startsWith("space-")) {
+            // The same step on the screen, read in the frame of the building.
+            const g = this._spaceOf(key).f.building.group;
+            const zero = g.worldToLocal(new THREE.Vector3(0, 0, 0));
+            const step = g.worldToLocal(new THREE.Vector3(dx, 0, dz)).sub(zero);
+            return { ...now, x: snap(now.x + step.x), z: snap(now.z + step.z) };
+        }
+        return { ...now, x: snap(now.x + dx), z: snap(now.z + dz) };
     }
 
     _pick(e) {

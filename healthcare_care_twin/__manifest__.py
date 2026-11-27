@@ -3,7 +3,7 @@
 {
     # Deployment: COMMUNITY — care-staff DB.
     'name': 'Explorateur',
-    'version': '19.0.0.5.0',
+    'version': '19.0.0.6.0',
     'category': 'Healthcare',
     'summary': "La maison en 3D qui rejoue les soins de la journée, chambre par chambre",
     'description': """
@@ -38,6 +38,7 @@ opens.
             'healthcare_care_twin/static/src/care_twin.scss',
             'healthcare_care_twin/static/src/care_twin_sim.js',
             'healthcare_care_twin/static/src/care_twin_people.js',
+            'healthcare_care_twin/static/src/care_twin_plan.js',
             'healthcare_care_twin/static/src/care_twin_scene.js',
             'healthcare_care_twin/static/src/care_twin.js',
             'healthcare_care_twin/static/src/care_twin.xml',

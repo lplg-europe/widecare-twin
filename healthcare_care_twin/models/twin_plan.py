@@ -27,6 +27,16 @@ class HealthcareRoom(models.Model):
     twin_plan = fields.Json(string="Place on the Explorer plan", copy=False)
 
 
+class HealthcareFloor(models.Model):
+    _inherit = 'healthcare.floor'
+
+    # {'free': True, 'spaces': [{'type': 'room' | 'area' | 'corridor', 'id',
+    # 'x', 'z', 'w', 'd', 'doors': [{'side': 'n' | 'e' | 's' | 'w', 'at'}]}]}:
+    # the floor drawn space by space, in metres from the lift end of its
+    # building; empty, the Explorer lays its rooms out along a corridor.
+    twin_plan = fields.Json(string="Free plan on the Explorer", copy=False)
+
+
 class ResCompany(models.Model):
     _inherit = 'res.company'
 

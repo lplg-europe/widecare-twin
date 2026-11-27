@@ -838,7 +838,152 @@ msgstr ""
 #: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
 msgid ""
 "Drag a room to another place along its corridor; dropped on another room, "
-"they swap."
+"they swap. A common area dropped on another one takes its place."
 msgstr ""
 "Faites glisser une chambre ailleurs le long de son couloir ; lâchée sur une "
-"autre chambre, elles échangent leur place."
+"autre chambre, elles échangent leur place. Un espace commun lâché sur un "
+"autre prend sa place."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Tree"
+msgstr "Arbre"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Hedge"
+msgstr "Haie"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Bench"
+msgstr "Banc"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Shelter"
+msgstr "Abri"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Flower bed"
+msgstr "Massif de fleurs"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Street lamp"
+msgstr "Lampadaire"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Footpath"
+msgstr "Chemin piéton"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Mirror"
+msgstr "Retourner"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Spots per row"
+msgstr "Places par rangée"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Rows"
+msgstr "Rangées"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Delete"
+msgstr "Supprimer"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Add"
+msgstr "Ajouter"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid ""
+"Arrow keys, or a drag with Space, Ctrl or the right button, move the view; "
+"Shift and the arrows turn it; the wheel zooms. What is selected moves with "
+"the arrows (Ctrl: 5 m) and turns with R; Delete removes an object."
+msgstr ""
+"Les flèches, ou un glisser avec Espace, Ctrl ou le bouton droit, déplacent "
+"la vue ; Maj et les flèches la font tourner ; la molette zoome. Ce qui est "
+"sélectionné se déplace aux flèches (Ctrl : 5 m) et pivote avec R ; Suppr "
+"retire un objet."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Corridor"
+msgstr "Couloir"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "The lift of %(floor)s must stay inside a room or a corridor."
+msgstr "L'ascenseur de %(floor)s doit rester dans une pièce ou un couloir."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "The ground floor of %(building)s needs a door to the outside."
+msgstr ""
+"Le rez-de-chaussée de %(building)s a besoin d'une porte vers l'extérieur."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Width"
+msgstr "Largeur"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Depth"
+msgstr "Profondeur"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Add a corridor"
+msgstr "Ajouter un couloir"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Free plan"
+msgstr "Plan libre"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Automatic plan"
+msgstr "Plan automatique"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid ""
+"Drag a room, a common area or a corridor anywhere on its floor; a double-"
+"click near a wall opens or closes a door there."
+msgstr ""
+"Glissez une pièce, un espace commun ou un couloir où vous voulez sur son "
+"étage ; un double-clic près d'un mur y ouvre ou ferme une porte."

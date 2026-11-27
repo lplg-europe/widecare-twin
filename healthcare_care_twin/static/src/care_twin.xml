@@ -342,12 +342,54 @@
                         <span t-if="state.editSelection" class="o_ct_edit_selection" t-esc="state.editSelection.name"/>
                         <span class="o_ct_spacer"/>
                         <button class="o_ct_btn" t-att-disabled="!state.editSelection" t-on-click="rotateSelection"><i class="fa fa-repeat"/> Rotate</button>
+                        <button t-if="state.editSelection and state.editSelection.kind === 'building'" class="o_ct_btn" t-on-click="mirrorSelection"><i class="fa fa-exchange"/> Mirror</button>
+                        <t t-if="state.editSelection and state.editSelection.kind === 'parking'">
+                            <span class="o_ct_edit_size">
+                                <span>Spots per row</span>
+                                <button class="o_ct_btn o_ct_step" t-on-click="() => this.resizeParking(-1, 0)">-</button>
+                                <span class="o_ct_mono" t-esc="state.editSelection.cols"/>
+                                <button class="o_ct_btn o_ct_step" t-on-click="() => this.resizeParking(1, 0)">+</button>
+                            </span>
+                            <span class="o_ct_edit_size">
+                                <span>Rows</span>
+                                <button class="o_ct_btn o_ct_step" t-on-click="() => this.resizeParking(0, -1)">-</button>
+                                <span class="o_ct_mono" t-esc="state.editSelection.rows"/>
+                                <button class="o_ct_btn o_ct_step" t-on-click="() => this.resizeParking(0, 1)">+</button>
+                            </span>
+                        </t>
+                        <button t-if="state.editSelection and (state.editSelection.kind === 'object' or state.editSelection.type === 'corridor')" class="o_ct_btn" t-on-click="deleteSelection"><i class="fa fa-trash"/> Delete</button>
+                        <t t-if="state.editSelection and state.editSelection.kind === 'space'">
+                            <span class="o_ct_edit_size">
+                                <span>Width</span>
+                                <button class="o_ct_btn o_ct_step" t-on-click="() => this.resizeSpace(-1, 0)">-</button>
+                                <span class="o_ct_mono" t-esc="state.editSelection.w"/>
+                                <button class="o_ct_btn o_ct_step" t-on-click="() => this.resizeSpace(1, 0)">+</button>
+                            </span>
+                            <span class="o_ct_edit_size">
+                                <span>Depth</span>
+                                <button class="o_ct_btn o_ct_step" t-on-click="() => this.resizeSpace(0, -1)">-</button>
+                                <span class="o_ct_mono" t-esc="state.editSelection.d"/>
+                                <button class="o_ct_btn o_ct_step" t-on-click="() => this.resizeSpace(0, 1)">+</button>
+                            </span>
+                        </t>
+                        <t t-set="floorAtCut" t-value="editFloor"/>
+                        <button t-if="floorAtCut and floorAtCut.free" class="o_ct_btn" t-on-click="addCorridor"><i class="fa fa-plus"/> Add a corridor</button>
+                        <button t-if="floorAtCut and !floorAtCut.free" class="o_ct_btn" t-on-click="freePlan"><i class="fa fa-pencil-square-o"/> Free plan</button>
+                        <button t-if="floorAtCut and floorAtCut.free" class="o_ct_btn" t-on-click="autoPlan"><i class="fa fa-magic"/> Automatic plan</button>
+                        <span class="o_ct_add">
+                            <button class="o_ct_btn" t-att-class="{'o_ct_on': state.addOpen}" t-on-click="toggleAdd"><i class="fa fa-plus"/> Add</button>
+                            <div t-if="state.addOpen" class="o_ct_card o_ct_addmenu">
+                                <button t-foreach="objectChoices" t-as="choice" t-key="choice.kind" class="o_ct_btn" t-on-click="() => this.addObject(choice.kind)"><i t-attf-class="fa fa-fw {{choice.icon}}"/> <t t-esc="choice.label"/></button>
+                            </div>
+                        </span>
                         <button class="o_ct_btn" t-on-click="autoLayout"><i class="fa fa-magic"/> Automatic layout</button>
                         <button class="o_ct_btn" t-on-click="cancelEdit">Cancel</button>
                         <button class="o_ct_btn o_ct_on" t-att-disabled="state.saving" t-on-click="saveEdit"><i class="fa fa-check"/> Save</button>
                     </div>
                     <div t-if="state.level === null" class="o_ct_edit_hint">Drag a building, the car park or the walkway to move it; pick a floor to move its rooms.</div>
-                    <div t-else="" class="o_ct_edit_hint">Drag a room to another place along its corridor; dropped on another room, they swap.</div>
+                    <div t-elif="drawnLevel" class="o_ct_edit_hint">Drag a room, a common area or a corridor anywhere on its floor; a double-click near a wall opens or closes a door there.</div>
+                    <div t-else="" class="o_ct_edit_hint">Drag a room to another place along its corridor; dropped on another room, they swap. A common area dropped on another one takes its place.</div>
+                    <div class="o_ct_edit_hint">Arrow keys, or a drag with Space, Ctrl or the right button, move the view; Shift and the arrows turn it; the wheel zooms. What is selected moves with the arrows (Ctrl: 5 m) and turns with R; Delete removes an object.</div>
                 </footer>
 
                 <!-- Timeline -->
