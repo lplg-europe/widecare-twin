@@ -423,6 +423,39 @@ $ct-mono: "Space Grotesk", ui-monospace, "SFMono-Regular", Consolas, monospace;
     }
     .o_ct_wide { width: 100%; margin-top: 12px; border-color: $ct-border; }
 
+    .o_ct_levels {
+        margin-top: auto;
+        flex: none;
+        min-width: 172px;
+        max-height: 50%;
+        overflow-y: auto;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        .o_ct_h { margin-bottom: 2px; }
+    }
+    .o_ct_level {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        text-align: left;
+        border-color: $ct-border;
+        &.o_ct_on .o_ct_level_num { border-color: rgba(255, 255, 255, 0.55); color: #fff; }
+    }
+    .o_ct_level_num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 1px solid $ct-border;
+        color: $ct-text;
+        font-size: 11px;
+        flex: none;
+    }
+
     // ----------------------------------------------------------- tooltip
     .o_ct_tooltip {
         position: absolute;

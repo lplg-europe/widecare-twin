@@ -82,6 +82,7 @@ export class CareTwin extends Component {
             speed: 6,
             overlay: "none",
             focus: "overview",
+            level: null,
             selection: null,
             panel: false,
             whyOpen: false,
@@ -100,7 +101,10 @@ export class CareTwin extends Component {
                 onSelect: (pick) => this.select(pick),
                 onHover: (pick) => this.hover(pick),
                 onInteract: () => this.stopTour(),
-                labels: { zones: this.zoneLabels(), looseWing: _t("Other rooms") },
+                onLevel: (level) => {
+                    this.state.level = level;
+                },
+                labels: { zones: this.zoneLabels(), looseWing: _t("Other rooms"), groundFloor: _t("Ground floor") },
             });
             this.scene.onTick((dt) => this.tick(dt));
             this._insets();
@@ -173,8 +177,65 @@ export class CareTwin extends Component {
             dosesByResident: groupBy(data.doses, "resident_id"),
             jobsByRoom: groupBy(data.housekeeping, "room_id"),
             fallsByResident: groupBy(data.events.filter((e) => e.kind === "fall"), "resident_id"),
+            areas: new Map((data.areas || []).map((a) => [a.id, a])),
+            floors: this._floors(data),
+            buildings: this._buildingTabs(data),
+            levels: this._levels(data),
+            // The common building of the sector layout, still drawn by building while no common area is modelled.
+            hasHub: data.layout !== "buildings" || !(data.areas || []).length,
         };
         this.timeline = this._timeline(data);
+    }
+
+    /** Floor id → the floor with its building's name. */
+    _floors(data) {
+        const floors = new Map();
+        for (const b of data.buildings || []) {
+            for (const f of b.floors) {
+                floors.set(f.id, { ...f, building: b.name });
+            }
+        }
+        return floors;
+    }
+
+    /** By building: one tab per building, with the levels the tour stops at (those with rooms or areas). */
+    _buildingTabs(data) {
+        if (data.layout !== "buildings") {
+            return [];
+        }
+        const used = new Set([...data.rooms.map((r) => r.floor_id), ...(data.areas || []).map((a) => a.floor_id)]);
+        const tabs = data.buildings.map((b) => ({
+            key: `building-${b.id}`,
+            name: b.name,
+            levels: b.floors.filter((f) => used.has(f.id)).map((f) => f.level),
+            floors: b.floors.length,
+        }));
+        const known = new Set(data.buildings.flatMap((b) => b.floors.map((f) => f.id)));
+        if (data.rooms.some((r) => !known.has(r.floor_id))) {
+            tabs.push({ key: "building-none", name: _t("Other rooms"), levels: [0], floors: 1 });
+        }
+        return tabs;
+    }
+
+    /** By building: the levels of the floor picker, top first; a level keeps the name every building gives it. */
+    _levels(data) {
+        if (data.layout !== "buildings") {
+            return [];
+        }
+        const names = new Map([[0, new Set()]]);
+        for (const b of data.buildings) {
+            for (const f of b.floors) {
+                if (!names.has(f.level)) {
+                    names.set(f.level, new Set());
+                }
+                names.get(f.level).add(f.name);
+            }
+        }
+        return [...names].sort((a, b) => b[0] - a[0]).map(([level, set]) => ({
+            level,
+            short: String(level),
+            name: set.size === 1 && [...set][0] ? [...set][0] : this.levelName(level),
+        }));
     }
 
     _build(data) {
@@ -183,6 +244,7 @@ export class CareTwin extends Component {
         this.scene.setSelected(this.state.selection);
         this.scene.setTime(this.time, true);
         this.people = new Map(this.scene.plan.people.map((p) => [p.id, p]));
+        this.state.level = this.scene.levelCut;
         this.state.version++;
     }
 
@@ -329,6 +391,7 @@ export class CareTwin extends Component {
     focusOverview() {
         this.stopTour();
         this.state.focus = "overview";
+        this.scene.setLevel(null, { frame: false });
         this.scene.focusOverview();
     }
 
@@ -338,10 +401,24 @@ export class CareTwin extends Component {
         this.scene.focusWing(sectorId);
     }
 
+    focusBuilding(key) {
+        this.stopTour();
+        this.state.focus = key;
+        this.scene.focusBuilding(key);
+    }
+
     focusZones() {
         this.stopTour();
         this.state.focus = "zones";
+        this.scene.setLevel(null, { frame: false });
         this.scene.focusZones();
+    }
+
+    /** The floor picker: cut the buildings at that level, in the building on screen when there is one. */
+    pickLevel(level) {
+        this.stopTour();
+        const focus = this.state.focus;
+        this.scene.setLevel(level, { building: typeof focus === "string" && focus.startsWith("building-") ? focus : null });
     }
 
     togglePanel(name) {
@@ -358,6 +435,8 @@ export class CareTwin extends Component {
             this.stopTour();
             if (pick.kind === "room") {
                 this.scene.focusRoom(pick.id);
+            } else if (pick.kind === "area") {
+                this.scene.focusArea(pick.id);
             } else {
                 this.scene.focusPerson(pick.id);
             }
@@ -377,18 +456,32 @@ export class CareTwin extends Component {
         }
     }
 
-    /** Camera tour: the whole house, each wing, the common building. */
+    /** Camera tour: the whole house, then each wing and the common building, or each building floor by floor. */
     toggleTour() {
         if (this.state.touring) {
             this.stopTour();
             return;
         }
         const data = this.state.data;
-        const stops = [
-            ["overview", () => this.scene.focusOverview()],
-            ...data.sectors.map((s) => [s.id, () => this.scene.focusWing(s.id)]),
-            ["zones", () => this.scene.focusZones()],
-        ];
+        const overview = ["overview", () => {
+            this.scene.setLevel(null, { frame: false });
+            this.scene.focusOverview();
+        }];
+        const zones = ["zones", () => {
+            this.scene.setLevel(null, { frame: false });
+            this.scene.focusZones();
+        }];
+        const buildings = this.index.buildings;
+        const stops = buildings.length
+            ? [
+                overview,
+                ...buildings.flatMap((b) => [
+                    [b.key, () => this.scene.focusBuilding(b.key, { whole: true })],
+                    ...(b.floors > 1 ? b.levels.map((level) => [b.key, () => this.scene.focusFloor(b.key, level)]) : []),
+                ]),
+                ...(this.index.hasHub ? [zones] : []),
+            ]
+            : [overview, ...data.sectors.map((s) => [s.id, () => this.scene.focusWing(s.id)]), zones];
         this.state.touring = true;
         this.scene.autoOrbit = true;
         let i = 0;
@@ -429,7 +522,8 @@ export class CareTwin extends Component {
         const key = `${pick.kind}-${pick.id}-${Math.floor(this.time * 60)}`;
         if (key !== this._hoverKey) {
             this._hoverKey = key;
-            const lines = (pick.kind === "person" ? this.personLines(pick.id) : this.roomLines(pick.id)).filter(Boolean);
+            const lines = (pick.kind === "person" ? this.personLines(pick.id)
+                : pick.kind === "area" ? this.areaLines(pick.id) : this.roomLines(pick.id)).filter(Boolean);
             el.replaceChildren(...lines.map((text, i) => {
                 const line = document.createElement(i ? "span" : "strong");
                 line.textContent = text;
@@ -492,6 +586,19 @@ export class CareTwin extends Component {
             kitchen: _t("Kitchen"),
             technical: _t("Technical"),
         };
+    }
+
+    levelName(level) {
+        if (!level) {
+            return _t("Ground floor");
+        }
+        return level > 0 ? _t("Floor %s", level) : _t("Basement %s", -level);
+    }
+
+    /** "Building A · Ground floor" */
+    areaPlace(area) {
+        const floor = this.index.floors.get(area.floor_id);
+        return floor ? `${floor.building} · ${floor.name || this.levelName(floor.level)}` : "";
     }
 
     familyLabel(family) {
@@ -599,6 +706,19 @@ export class CareTwin extends Component {
         ];
     }
 
+    areaLines(areaId) {
+        const area = this.index.areas.get(areaId);
+        if (!area) {
+            return [];
+        }
+        const here = this.scene?.areaPeople(areaId, this.time).length || 0;
+        return [
+            area.name,
+            [area.kind_label, this.areaPlace(area)].filter(Boolean).join(" · "),
+            here ? _t("%(count)s here now", { count: here }) : "",
+        ];
+    }
+
     // ------------------------------------------------------------- read-outs
 
     get statusLegend() {
@@ -642,6 +762,7 @@ export class CareTwin extends Component {
             rounds: this.rounds(t),
             tower: this.state.panel === "tower" ? this.tower(t) : null,
             selected: this.selectedCard(t),
+            levels: this.index.levels.length > 1 ? this.index.levels : null,
             forecast: data.now !== false && t > data.now + 1 / 60,
             subtitle: _t("%(house)s · %(rooms)s rooms · %(residents)s residents", {
                 house: data.company, rooms: data.rooms.length, residents: stats.residents,
@@ -871,7 +992,10 @@ export class CareTwin extends Component {
                 }
             }
             const onShift = (p) => p.start <= t && t < p.end;
-            const ofWing = (p) => (w.id ? p.sectorId === w.id : false) || (!p.sectorId && p.homeWing === w.key);
+            // Without a sector of their own (the night): the sector of their first visit.
+            const firstSector = (p) => this.index.rooms.get(p.visits[0].roomId)?.sector_id || false;
+            const ofWing = (p) => (w.id ? p.sectorId === w.id : false)
+                || (!p.sectorId && p.visits.length > 0 && firstSector(p) === w.id);
             const staff = people.filter((p) => !p.open && onShift(p) && ofWing(p)).map((p) => ({
                 id: p.id, name: p.name, initials: initials(p.name), color: FAMILY_COLORS[p.family] || FAMILY_COLORS.other,
             }));
@@ -894,7 +1018,28 @@ export class CareTwin extends Component {
         if (!selection) {
             return null;
         }
+        if (selection.kind === "area") {
+            return this.areaCard(selection.id, t);
+        }
         return selection.kind === "room" ? this.roomCard(selection.id, t) : this.personCard(selection.id, t);
+    }
+
+    areaCard(areaId, t) {
+        const area = this.index.areas.get(areaId);
+        if (!area) {
+            return null;
+        }
+        const people = (this.scene?.areaPeople(areaId, t) || []).map((id) => this.people.get(id)).filter(Boolean)
+            .map((p) => ({
+                id: p.id, name: p.name || this.familyLabel(p.family), initials: initials(p.name),
+                color: FAMILY_COLORS[p.family] || FAMILY_COLORS.other,
+            }));
+        return {
+            kind: "area", area, people,
+            place: this.areaPlace(area),
+            surface: area.surface ? Math.round(area.surface * 10) / 10 : 0,
+            peopleLabel: _t("Here at %(time)s", { time: hhmm(t) }),
+        };
     }
 
     roomCard(roomId, t) {
@@ -928,10 +1073,13 @@ export class CareTwin extends Component {
             };
         });
         const state = roomHousekeeping(room, this.index.jobsByRoom.get(roomId) || [], t);
+        const sector = this.index.sectors.get(room.sector_id);
+        const housekeeping = state === "ready" ? "" : this.housekeepingLabel(state);
         return {
-            kind: "room", room, residents,
-            sector: this.index.sectors.get(room.sector_id),
-            housekeeping: state === "ready" ? "" : this.housekeepingLabel(state),
+            kind: "room", room, residents, sector, housekeeping,
+            // By building, the building too: "Sector · Building A · Floor 1".
+            place: [sector?.name, this.index.buildings.length ? room.building : "", room.floor, housekeeping]
+                .filter(Boolean).join(" · "),
         };
     }
 

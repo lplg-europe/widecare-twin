@@ -17,6 +17,7 @@ Dans `widecare-docs/` : `healthcare_care_twin/explorateur.md` (charge de `get_tw
 - Heures = heures depuis minuit LOCAL ; une garde de nuit va sous 0 ou au-delà de 24 (`hhmm` les replie).
 - Trois fichiers JS sans Odoo : `care_twin_sim.js` (règles pures : statuts, simulation de la journée), `care_twin_people.js` (silhouettes, chariots, voitures, arbres), `care_twin_scene.js` (three.js). Seul `care_twin.js` parle à Odoo.
 - Les périodes de la frise sont celles de `healthcare.care.period` telles quelles : aucun filtre dans le code.
+- **Mode bâtiments** (27/11/2026) : `_twin_buildings` rend `layout: 'buildings'` seulement si l'utilisateur porte `healthcare_accommodation.group_healthcare_buildings` ET qu'un bâtiment existe ; sinon `'sectors'` et l'écran d'avant à l'identique (réglage coupé = rien ne se voit). Le bâtiment commun (« hub ») n'existe plus en mode bâtiments dès qu'il y a un espace commun (`hasHub`).
 
 ## Pièges
 
@@ -25,3 +26,7 @@ Dans `widecare-docs/` : `healthcare_care_twin/explorateur.md` (charge de `get_tw
 - **Étiquettes 3D** : un sprite grandit avec le zoom ; toute nouvelle étiquette passe par `_billboard(sprite, minPx, maxPx)`, sinon « WING A » couvre l'écran en vue rapprochée.
 - **Arbres** : tenus à 4,5 m des bâtiments, sinon ils cachent des chambres dans la vue d'une aile.
 - SCSS : pas de `min()` CSS (fiche `odoo_scss_css_min_breaks_bundle`).
+- **Itinéraires** : des chaînes de `Vector3` PARTAGÉS (porte, couloir, palier, ascenseur, porte du bâtiment, allée). `_join(up, down)` coupe au premier point commun par identité d'objet (`indexOf`) : un point recopié (`clone()`, nouveau `Vector3`) casse la jonction et la personne fait le tour par l'allée. Même étage = chaînes intérieures (`_inner`), sinon chaînes jusqu'à l'allée (`_chainUp`).
+- **Étages** : un `THREE.Group` par étage, que la coupe (`_applyLevel`) cache d'un bloc ; une personne au-dessus de la coupe se cache par `_shownAt(y)`. Les étiquettes (sprites, `depthTest` coupé) traversent les dalles : seules celles de l'étage du haut visible restent (`topLabels`). Toute nouvelle pièce d'un étage va dans le groupe de son étage, sinon elle flotte quand on coupe.
+- **Ascenseur** : quand on suit quelqu'un, la coupe prend l'étage de `_levelAt(y)`, puis `_shownAt(y)` décide si la personne se dessine. Le changement d'étage doit tomber là où les DEUX coupes la montrent (de 1 m sous un étage à 0,5 m sous le suivant) : `_levelAt` bascule à 0,75 m sous la dalle. Avec un arrondi au milieu de l'étage (fait jusqu'au 27/11/2026), la personne disparaissait dans la cage entre -1,85 m et -1 m en montant du sous-sol. Qui touche `STOREY`, `SLAB`, `_shownAt` ou `_levelAt` rejoue les trajets d'une journée et compte les pas où la personne suivie est cachée : il en faut zéro.
+- **Sous-sols** : sous le plan du sol ; une coupe négative cache `groundGroup`, les allées, l'extérieur et le hub, sinon on ne voit rien.

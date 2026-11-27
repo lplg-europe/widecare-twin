@@ -3,7 +3,7 @@
 {
     # Deployment: COMMUNITY — care-staff DB.
     'name': 'Explorateur',
-    'version': '19.0.0.4.0',
+    'version': '19.0.0.5.0',
     'category': 'Healthcare',
     'summary': "La maison en 3D qui rejoue les soins de la journée, chambre par chambre",
     'description': """

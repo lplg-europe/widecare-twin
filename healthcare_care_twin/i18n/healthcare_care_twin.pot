@@ -681,3 +681,75 @@ msgstr ""
 msgid ""
 "La maison en 3D qui rejoue les soins de la journée, chambre par chambre"
 msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(count)s here now"
+msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "All floors"
+msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Basement %s"
+msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Capacity"
+msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Floor %s"
+msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Floors"
+msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Ground floor"
+msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Here at %(time)s"
+msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Nobody here at this time."
+msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Open the area"
+msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Surface"
+msgstr ""
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "m²"
+msgstr ""

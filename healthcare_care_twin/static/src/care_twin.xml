@@ -22,11 +22,19 @@
                     </div>
                     <nav class="o_ct_tabs">
                         <button t-attf-class="o_ct_btn {{ state.focus === 'overview' ? 'o_ct_on' : '' }}" t-on-click="focusOverview">Overview</button>
-                        <t t-foreach="state.data.sectors" t-as="sector" t-key="sector.id">
-                            <button t-attf-class="o_ct_btn {{ state.focus === sector.id ? 'o_ct_on' : '' }}"
-                                    t-on-click="() => this.focusSector(sector.id)" t-esc="sector.name"/>
+                        <t t-if="index.buildings.length">
+                            <t t-foreach="index.buildings" t-as="building" t-key="building.key">
+                                <button t-attf-class="o_ct_btn {{ state.focus === building.key ? 'o_ct_on' : '' }}"
+                                        t-on-click="() => this.focusBuilding(building.key)" t-esc="building.name"/>
+                            </t>
                         </t>
-                        <button t-attf-class="o_ct_btn {{ state.focus === 'zones' ? 'o_ct_on' : '' }}" t-on-click="focusZones">Common areas</button>
+                        <t t-else="">
+                            <t t-foreach="state.data.sectors" t-as="sector" t-key="sector.id">
+                                <button t-attf-class="o_ct_btn {{ state.focus === sector.id ? 'o_ct_on' : '' }}"
+                                        t-on-click="() => this.focusSector(sector.id)" t-esc="sector.name"/>
+                            </t>
+                        </t>
+                        <button t-if="index.hasHub" t-attf-class="o_ct_btn {{ state.focus === 'zones' ? 'o_ct_on' : '' }}" t-on-click="focusZones">Common areas</button>
                     </nav>
                     <div class="o_ct_actions">
                         <button t-attf-class="o_ct_btn o_ct_outline {{ state.panel === 'tower' ? 'o_ct_on' : '' }}"
@@ -205,11 +213,7 @@
                             <div>
                                 <div class="o_ct_label">Room</div>
                                 <div class="o_ct_detail_title" t-esc="card.room.name"/>
-                                <div class="o_ct_detail_sub">
-                                    <t t-if="card.sector" t-esc="card.sector.name"/>
-                                    <t t-if="card.room.floor"> · <t t-esc="card.room.floor"/></t>
-                                    <t t-if="card.housekeeping"> · <t t-esc="card.housekeeping"/></t>
-                                </div>
+                                <div class="o_ct_detail_sub" t-esc="card.place"/>
                             </div>
                             <button class="o_ct_btn o_ct_icon" t-on-click="() => this.select(null)" title="Close"><i class="fa fa-times"/></button>
                         </div>
@@ -289,6 +293,43 @@
                         </ul>
                         <div t-if="!card.visits.length and !card.person.open" class="o_ct_empty">No visit recorded or planned.</div>
                     </aside>
+
+                    <aside t-if="card and card.kind === 'area'" class="o_ct_card o_ct_detail">
+                        <div class="o_ct_detail_head">
+                            <div>
+                                <div class="o_ct_label" t-esc="card.area.kind_label"/>
+                                <div class="o_ct_detail_title" t-esc="card.area.name"/>
+                                <div class="o_ct_detail_sub" t-esc="card.place"/>
+                            </div>
+                            <button class="o_ct_btn o_ct_icon" t-on-click="() => this.select(null)" title="Close"><i class="fa fa-times"/></button>
+                        </div>
+                        <div t-if="card.surface or card.area.capacity" class="o_ct_lines o_ct_mono">
+                            <div t-if="card.surface"><span>Surface</span><span><t t-esc="card.surface"/> m²</span></div>
+                            <div t-if="card.area.capacity"><span>Capacity</span><span t-esc="card.area.capacity"/></div>
+                        </div>
+                        <div class="o_ct_h o_ct_gap" t-esc="card.peopleLabel"/>
+                        <span t-if="card.people.length" class="o_ct_staff">
+                            <t t-foreach="card.people" t-as="p" t-key="p.id">
+                                <span class="o_ct_staff_chip" t-attf-style="background: {{ p.color }}" t-att-title="p.name"
+                                      t-esc="p.initials" t-on-click="() => this.select({ kind: 'person', id: p.id }, true)"/>
+                            </t>
+                        </span>
+                        <div t-else="" class="o_ct_empty">Nobody here at this time.</div>
+                        <button class="o_ct_btn o_ct_wide" t-on-click="() => this.openRecord('healthcare.common.area', card.area.id)">Open the area</button>
+                    </aside>
+
+                    <!-- By building: the floor picker, like the buttons of a lift. -->
+                    <div t-if="v.levels" class="o_ct_card o_ct_levels">
+                        <div class="o_ct_h"><i class="fa fa-building-o"/> Floors</div>
+                        <button t-attf-class="o_ct_btn o_ct_level {{ state.level === null ? 'o_ct_on' : '' }}" t-on-click="() => this.pickLevel(null)">
+                            <span class="o_ct_level_num"><i class="fa fa-clone"/></span>All floors
+                        </button>
+                        <t t-foreach="v.levels" t-as="lvl" t-key="lvl.level">
+                            <button t-attf-class="o_ct_btn o_ct_level {{ state.level === lvl.level ? 'o_ct_on' : '' }}" t-on-click="() => this.pickLevel(lvl.level)">
+                                <span class="o_ct_mono o_ct_level_num" t-esc="lvl.short"/><t t-esc="lvl.name"/>
+                            </button>
+                        </t>
+                    </div>
                 </div>
 
                 <!-- Timeline -->

@@ -7,6 +7,12 @@
  * kitchen…), the garden and the staff car park; the residents in their beds,
  * the staff walking their visits, the light of the hour.
  *
+ * When the house models its buildings (`data.layout === "buildings"`), each
+ * building is drawn floor by floor instead: the floors stacked, a glass lift
+ * at the hub, the rooms on both sides of the corridor, the common areas
+ * (cafeteria, restaurant…) as cells at the end of it. `setLevel` cuts the
+ * view at one level, so the floors below can be seen.
+ *
  * Pure three.js, no Odoo: the component hands it the day's data and the
  * minute to show, the scene draws it. Times are hours since local midnight.
  */
@@ -33,7 +39,30 @@ const ZONES = ["reception", "office", "care_room", "paramedical", "activity", "r
 const ZONE_POINT = {
     reception: [2, -1.6], office: [0, 0.4], care_room: [-0.8, 0.6], paramedical: [0.4, 0.4],
     activity: [0, 0.6], restaurant: [0, 0.6], kitchen: [0, -1.1], technical: [0, 0.6],
+    cafeteria: [0, 0.6], laundry: [0, 0.6], hairdresser: [0, 1.4], chapel: [0, 2.6], other: [0, 0.6],
 };
+const ZONE_TINTS = {
+    reception: "#f7f9fd", office: "#f4f6fb", care_room: "#eef4ff", paramedical: "#f1efff",
+    activity: "#fdf2f7", restaurant: "#fbf6ef", kitchen: "#f2f4f7", technical: "#eef1f4",
+    cafeteria: "#fdf6ea", laundry: "#eef6f8", hairdresser: "#fbf0f6", chapel: "#f6f3ee", other: "#f4f6fb",
+};
+/** Buildings mode: the common area each family waits in, first choice first. */
+const ZONE_FALLBACK = {
+    reception: ["reception", "office"],
+    office: ["office", "reception"],
+    care_room: ["care_room", "paramedical", "office"],
+    paramedical: ["paramedical", "care_room"],
+    activity: ["activity", "cafeteria", "restaurant", "chapel"],
+    kitchen: ["kitchen", "restaurant", "cafeteria"],
+    technical: ["technical", "laundry", "other"],
+};
+const STOREY = 4.2;     // height of one level of a building
+const BHUB = 6;         // hub of a building floor: nurse station, lift
+const LIFT_X = 2.2;     // lift shaft, from the hub corner
+const LIFT_Z = 2.6;
+const AREA_D = 9;       // depth of a building of common areas only
+const AREA_MIN = 8;     // width of a common area: from its surface, within these
+const AREA_MAX = 30;
 const WALK_METRES_PER_HOUR = 1.1 * 3600;
 const MIN_WALK = 1 / 240;
 const GO_BACK_AFTER = 1 / 6;    // a wait longer than 10 minutes: back to the station
@@ -161,20 +190,26 @@ class Batch {
 }
 
 export class CareTwinScene {
-    constructor(container, { onSelect, onHover, onInteract, labels = {} } = {}) {
+    constructor(container, { onSelect, onHover, onInteract, onLevel, labels = {} } = {}) {
         this.container = container;
         this.onSelect = onSelect || (() => {});
         this.onHover = onHover || (() => {});
         this.onInteract = onInteract || (() => {});
+        this.onLevel = onLevel || (() => {});
         this.labels = labels;
         this.insets = { left: 0, right: 0, top: 0, bottom: 0 };
         this.overlay = "none";
         this.time = 8;
         this.selected = null;
         this.autoOrbit = false;
+        this.levelCut = null;
+        this.followLevel = false;
         this.roomViews = new Map();
         this.wingByKey = new Map();
         this.zones = new Map();
+        this.zoneByKind = new Map();
+        this.areaViews = new Map();
+        this.buildingViews = new Map();
         this.figures = new Map();
 
         const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -228,10 +263,24 @@ export class CareTwinScene {
         this.roomViews.clear();
         this.wingByKey.clear();
         this.zones.clear();
+        this.zoneByKind.clear();
+        this.areaViews.clear();
+        this.buildingViews.clear();
         this.figures.clear();
         this.pickables = [];
         this.billboards = [];
         this.sunTimes = data.sun || sunTimes(data.day);
+        this.buildingsMode = data.layout === "buildings" && Boolean(data.buildings?.length);
+        // The common building of before, when no common area is modelled.
+        this.hasHub = !this.buildingsMode || !data.areas?.length;
+        if (!this.buildingsMode) {
+            this.levelCut = null;
+            this.followLevel = false;
+        }
+        this.hubGroup = null;
+        this.paths = new THREE.Group();
+        this.outside = new THREE.Group();
+        this.root.add(this.paths, this.outside);
 
         const M = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
         this.materials = {
@@ -256,6 +305,10 @@ export class CareTwinScene {
             plant: M("#7aae7c", { flatShading: true }),
             bulb: M("#fff4dc", { emissive: "#ffd28a", emissiveIntensity: 0 }),
             line: new THREE.MeshStandardMaterial({ color: "#dbe6fb", emissive: "#ffd99a", emissiveIntensity: 0 }),
+            glass: new THREE.MeshStandardMaterial({
+                color: "#9fc0ff", roughness: 0.2, transparent: true, opacity: 0.3, depthWrite: false,
+            }),
+            column: M("#dfe7f5"),
         };
 
         this.residentsByRoom = this._groupBy(data.residents, "room_id");
@@ -264,10 +317,19 @@ export class CareTwinScene {
         this.jobsByRoom = this._groupBy(data.housekeeping, "room_id");
         this.fallsByResident = this._groupBy(data.events.filter((e) => e.kind === "fall"), "resident_id");
 
-        this._layout();
-        this._buildGround();
-        this.wings.forEach((wing) => this._buildWing(wing));
-        this._buildHub();
+        if (this.buildingsMode) {
+            this._layoutBuildings();
+            this._buildGround();
+            this.buildingViews.forEach((b) => this._buildBuilding(b));
+            if (this.hasHub) {
+                this._buildHub();
+            }
+        } else {
+            this._layout();
+            this._buildGround();
+            this.wings.forEach((wing) => this._buildWing(wing));
+            this._buildHub();
+        }
         this._buildOutside();
 
         this.geo = {
@@ -289,10 +351,14 @@ export class CareTwinScene {
         });
         this.sun.shadow.camera.updateProjectionMatrix();
         // What the overview frames: the buildings and the car park, not the lawn around them.
-        this.overview = [...this.wings.map((w) => w.box), ...[...this.zones.values()].map((z) => z.box), this.parkingBox]
-            .filter(Boolean);
+        this.overview = this.buildingsMode
+            ? [...[...this.buildingViews.values()].map((b) => b.box),
+                ...(this.hasHub ? [...this.zones.values()].map((z) => z.box) : []), this.parkingBox]
+            : [...this.wings.map((w) => w.box), ...[...this.zones.values()].map((z) => z.box), this.parkingBox];
+        this.overview = this.overview.filter(Boolean);
         this._lastMinute = null;
         this._lastLight = null;
+        this._applyLevel(false);
         this.setTime(this.time, true);
         if (!this._framed) {
             this._framed = true;
@@ -373,20 +439,135 @@ export class CareTwinScene {
         this.hubX = -hubWidth / 2;
         this.parkingZ = this.hubZ + ZONE_D / 2 + 7;
         this.site = { minX: minX - 6, maxX: minX + width + 6, minZ: minZ - 4, maxZ: this.parkingZ + 8 };
+        this.exits = this.wings.map((w) => ({ x: w.origin.x - 2.6, z: w.origin.z }));
+    }
+
+    /**
+     * Buildings mode: every building with its floors. A floor with rooms is a
+     * wing (its rooms on both sides of the corridor, its nurse station); the
+     * common areas follow as cells at the end of the corridor. The buildings
+     * with rooms stand north of the walkway like the wings, those with common
+     * areas only south of it, past the car park.
+     */
+    _layoutBuildings() {
+        const data = this.data;
+        const roomsByFloor = this._groupBy(data.rooms.filter((r) => r.floor_id), "floor_id");
+        const areasByFloor = this._groupBy(data.areas || [], "floor_id");
+        const known = new Set(data.buildings.flatMap((b) => b.floors.map((f) => f.id)));
+        const loose = data.rooms.filter((r) => !known.has(r.floor_id));
+        const buildings = data.buildings.map((b) => ({ ...b, key: `building-${b.id}` }));
+        if (loose.length) {
+            buildings.push({
+                id: false, key: "building-none", name: this.labels.looseWing || "—",
+                floors: [{ id: false, key: "floor-none", level: 0, name: "", rooms: loose }],
+            });
+        }
+        this.wings = [];
+        const sectorFloors = new Map();
+        let order = 0;
+        for (const b of buildings) {
+            const floors = b.floors.map((f) => ({
+                ...f,
+                key: f.key || `floor-${f.id}`,
+                rooms: f.rooms || roomsByFloor.get(f.id) || [],
+                areas: f.id ? areasByFloor.get(f.id) || [] : [],
+            }));
+            if (!floors.some((f) => f.level === 0)) {
+                floors.push({ id: false, key: `floor-ground-${b.id}`, level: 0, name: "", rooms: [], areas: [] });
+            }
+            floors.sort((x, y) => x.level - y.level);
+            b.floors = floors;
+            b.hasRooms = floors.some((f) => f.rooms.length);
+            b.depth = b.hasRooms ? ROOM_D * 2 + CORRIDOR : AREA_D;
+            for (const f of floors) {
+                f.building = b;
+                f.slots = Math.ceil(f.rooms.length / 2);
+                f.cells = f.areas.map((area) => ({
+                    area,
+                    width: area.surface
+                        ? Math.round(Math.min(AREA_MAX, Math.max(AREA_MIN, area.surface / b.depth)) * 2) / 2
+                        : ZONE_W,
+                }));
+                f.length = BHUB + f.slots * ROOM_W + f.cells.reduce((sum, c) => sum + c.width, 0);
+                if (f.rooms.length) {
+                    const wing = { key: f.key, floor: f, building: b, level: f.level, sector: false, rooms: f.rooms };
+                    for (const room of f.rooms) {
+                        room._order = order++;
+                        if (room.sector_id) {
+                            const counts = sectorFloors.get(room.sector_id) || new Map();
+                            counts.set(f.key, (counts.get(f.key) || 0) + 1);
+                            sectorFloors.set(room.sector_id, counts);
+                        }
+                    }
+                    this.wings.push(wing);
+                    this.wingByKey.set(wing.key, wing);
+                }
+            }
+            b.length = Math.max(BHUB + 8, ...floors.map((f) => f.length));
+            this.buildingViews.set(b.key, b);
+        }
+        // The floor a sector's team waits on: the one holding most of its rooms.
+        this.wingOfSector = new Map([...sectorFloors].map(([sectorId, counts]) => [
+            sectorId, [...counts].sort((x, y) => y[1] - x[1])[0][0],
+        ]));
+
+        const north = buildings.filter((b) => b.hasRooms);
+        const south = buildings.filter((b) => !b.hasRooms);
+        const cols = Math.max(1, Math.ceil(Math.sqrt(Math.max(1, north.length) * 0.8)));
+        const colWidth = Math.max(...north.map((b) => b.length), 20) + 12;
+        const rowDepth = ROOM_D * 2 + CORRIDOR + 9;
+        const rows = Math.ceil(north.length / cols);
+        const lotWidth = (PARKING_SPOTS / 2) * SPOT + 3;
+        const hubWidth = ZONES.length * ZONE_W;
+        const southWidth = (this.hasHub ? hubWidth : lotWidth) + south.reduce((sum, b) => sum + b.length + 12, 0) + 8;
+        const northWidth = cols * colWidth;
+        const width = Math.max(northWidth, southWidth, 40);
+        const minX = -width / 2;
+        const gridX = minX + (width - northWidth) / 2;
+        const minZ = -(rows * rowDepth) / 2 - 10;
+        north.forEach((b, index) => {
+            const col = index % cols;
+            const row = Math.floor(index / cols);
+            b.origin = new THREE.Vector3(gridX + col * colWidth + 6, 0, minZ + row * rowDepth + rowDepth / 2);
+        });
+        this.mainZ = minZ + rows * rowDepth + 1;
+        let x = minX + 4;
+        let maxZ = this.mainZ + 12;
+        if (this.hasHub) {
+            this.hubX = x;
+            this.hubZ = this.mainZ + 3 + ZONE_D / 2;
+            this.parkingZ = this.hubZ + ZONE_D / 2 + 7;
+            maxZ = this.parkingZ + 8;
+            x += hubWidth + 8;
+        } else {
+            this.parking = { rx: x, pz: this.mainZ + 8 };
+            maxZ = this.parking.pz + 10;
+            x += lotWidth + 8;
+        }
+        for (const b of south) {
+            b.origin = new THREE.Vector3(x + 6, 0, this.mainZ + 3 + b.depth / 2);
+            maxZ = Math.max(maxZ, b.origin.z + b.depth / 2 + 4);
+            x += b.length + 12;
+        }
+        this.site = { minX: minX - 6, maxX: minX + width + 6, minZ: minZ - 4, maxZ };
+        this.exits = buildings.map((b) => ({ x: b.origin.x - 2.6, z: b.origin.z }));
     }
 
     _buildGround() {
         const s = this.site;
+        // A group of its own: the view of a basement takes the ground away.
+        this.groundGroup = new THREE.Group();
+        this.root.add(this.groundGroup);
         const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), this.materials.ground);
         ground.rotation.x = -Math.PI / 2;
         ground.position.y = -0.02;
         ground.receiveShadow = true;
-        this.root.add(ground);
+        this.groundGroup.add(ground);
         const lawn = new THREE.Mesh(new THREE.PlaneGeometry(s.maxX - s.minX + 30, s.maxZ - s.minZ + 30), this.materials.lawn);
         lawn.rotation.x = -Math.PI / 2;
         lawn.position.set((s.minX + s.maxX) / 2, -0.01, (s.minZ + s.maxZ) / 2);
         lawn.receiveShadow = true;
-        this.root.add(lawn);
+        this.groundGroup.add(lawn);
         // The main walkway, between the wings and the common building.
         this._path(s.minX + 2, this.mainZ, s.maxX - 2, this.mainZ, 2.2);
     }
@@ -401,7 +582,7 @@ export class CareTwinScene {
         strip.rotation.z = -Math.atan2(z2 - z1, x2 - x1);
         strip.position.set((x1 + x2) / 2, 0.005, (z1 + z2) / 2);
         strip.receiveShadow = true;
-        this.root.add(strip);
+        this.paths.add(strip);
     }
 
     _buildWing(wing) {
@@ -432,6 +613,7 @@ export class CareTwinScene {
         wing.edge = new THREE.Vector3(o.x - 0.9, SLAB, o.z);
         wing.exit = new THREE.Vector3(o.x - 2.6, 0, o.z);
         wing.walk = new THREE.Vector3(o.x - 2.6, 0, this.mainZ);
+        wing.chain = [wing.hubCorridor, wing.edge, wing.exit, wing.walk];
         this._path(wing.exit.x, wing.exit.z, wing.walk.x, wing.walk.z);
         this._path(wing.exit.x, wing.exit.z, o.x - 0.5, o.z, 1.4);
 
@@ -531,19 +713,197 @@ export class CareTwinScene {
         });
     }
 
+    /**
+     * One building, floor by floor. Each floor is a group of its own, so the
+     * level cut hides it whole; the columns under a slab belong to the floor
+     * they carry. The way out of every floor goes down the lift to the
+     * ground floor hub, out of the west door and along a path to the walkway.
+     */
+    _buildBuilding(b) {
+        const o = b.origin;
+        const group = new THREE.Group();
+        group.position.set(o.x, 0, o.z);
+        this.root.add(group);
+        b.group = group;
+        b.edge = new THREE.Vector3(o.x - 0.9, SLAB, o.z);
+        b.exit = new THREE.Vector3(o.x - 2.6, 0, o.z);
+        b.walk = new THREE.Vector3(o.x - 2.6, 0, this.mainZ);
+        this._path(b.exit.x, b.exit.z, b.walk.x, b.walk.z);
+        this._path(b.exit.x, b.exit.z, o.x - 0.5, o.z, 1.4);
+        const byLevel = new Map(b.floors.map((f) => [f.level, f]));
+        for (const f of b.floors) {
+            const y = f.level * STOREY + SLAB;
+            f.y0 = f.level * STOREY;
+            f.hub = new THREE.Vector3(o.x + 2.2, y, o.z);
+            f.liftDoor = new THREE.Vector3(o.x + LIFT_X, y, o.z + 1.2);
+            f.liftIn = new THREE.Vector3(o.x + LIFT_X, y, o.z + LIFT_Z);
+        }
+        const ground = byLevel.get(0);
+        for (const f of b.floors) {
+            const chain = [f.hub];
+            if (f !== ground) {
+                chain.push(f.liftDoor, f.liftIn);
+                const step = f.level > 0 ? -1 : 1;
+                for (let level = f.level + step; level !== 0; level += step) {
+                    if (byLevel.has(level)) {
+                        chain.push(byLevel.get(level).liftIn);
+                    }
+                }
+                chain.push(ground.liftIn, ground.liftDoor, ground.hub);
+            }
+            f.chain = [...chain, b.edge, b.exit, b.walk];
+        }
+        const top = b.floors[b.floors.length - 1];
+        b.floors.forEach((f, i) => this._buildFloor(b, f, i ? b.floors[i - 1] : null, f === top));
+        const label = labelSprite(b.name.toUpperCase(), 1.5, { font: LABEL_FONT });
+        label.position.set(b.length / 2, top.y0 + SLAB + 4.4, 0);
+        group.add(label);
+        this._billboard(label, 12, 28);
+        b.label = label;
+        // From the ground up: the basements are under the lawn in every view but their own.
+        b.box = new THREE.Box3(
+            new THREE.Vector3(o.x - 3, 0, o.z - b.depth / 2 - 1),
+            new THREE.Vector3(o.x + b.length + 1, top.y0 + 3, o.z + b.depth / 2 + 1)
+        );
+    }
+
+    _buildFloor(b, f, below, isTop) {
+        const m = this.materials;
+        const length = b.length;
+        const depth = b.depth;
+        const group = new THREE.Group();
+        group.position.set(0, f.y0, 0);
+        b.group.add(group);
+        f.group = group;
+        f.topLabels = [];
+        const batch = new Batch();
+        batch.box(m.slab, length + 1, SLAB, depth + 1, length / 2 - 0.5, SLAB / 2, 0, false);
+        if (below) {
+            const h = (f.level - below.level) * STOREY - SLAB;
+            const count = Math.max(2, Math.ceil((length + 1) / 8) + 1);
+            for (let k = 0; k < count; k++) {
+                const x = -0.35 + ((length + 0.2) * k) / (count - 1);
+                for (const z of [-depth / 2 - 0.15, depth / 2 + 0.15]) {
+                    batch.box(m.column, 0.3, h, 0.3, x, -h / 2, z);
+                }
+            }
+        }
+        // The lift, a glass shaft up to the next floor.
+        const shaft = isTop ? 2.4 : STOREY - SLAB;
+        batch.box(m.glass, 2, shaft, 2, LIFT_X, SLAB + shaft / 2, LIFT_Z, false);
+        batch.box(m.navy, 2.1, 0.06, 2.1, LIFT_X, SLAB + shaft, LIFT_Z, false);
+        const name = b.id === false ? "" : f.name || (f.level ? "" : this.labels.groundFloor || "");
+        if (name) {
+            const label = labelSprite(name.toUpperCase(), 1.1, { font: LABEL_FONT });
+            label.position.set(LIFT_X, SLAB + 3.1, -4.4);
+            group.add(label);
+            this._billboard(label, 10, 22);
+            f.topLabels.push(label);
+        }
+        const roomsEnd = BHUB + f.slots * ROOM_W;
+        const wing = this.wingByKey.get(f.key);
+        if (wing) {
+            const line = new THREE.Mesh(new THREE.PlaneGeometry(roomsEnd - BHUB, 0.1), m.line);
+            line.rotation.x = -Math.PI / 2;
+            line.position.set(BHUB + (roomsEnd - BHUB) / 2, SLAB + 0.02, 0);
+            group.add(line);
+            batch.box(m.desk, 2.6, 1, 1.2, 2.2, SLAB + 0.5, -2.6);
+            batch.box(m.deskTop, 2.9, 0.08, 1.5, 2.2, SLAB + 1.04, -2.6);
+            const o = b.origin;
+            wing.origin = new THREE.Vector3(o.x, f.y0, o.z);
+            wing.length = roomsEnd;
+            wing.station = new THREE.Vector3(o.x + 2.2, f.y0 + SLAB, o.z - 1.3);
+            wing.hubCorridor = f.hub;
+            wing.chain = f.chain;
+            const half = f.slots;
+            f.rooms.forEach((room, i) => {
+                const side = i < half ? -1 : 1;
+                const slot = i < half ? i : i - half;
+                this._buildRoom(group, batch, wing, room, BHUB + slot * ROOM_W + ROOM_W / 2, side * (CORRIDOR / 2 + ROOM_D / 2), side);
+            });
+            wing.box = new THREE.Box3(
+                new THREE.Vector3(o.x - 1, f.y0, o.z - depth / 2 - 0.5),
+                new THREE.Vector3(o.x + roomsEnd + 0.5, f.y0 + 3, o.z + depth / 2 + 0.5)
+            );
+        }
+        f.doors = [];
+        let x = roomsEnd;
+        f.cells.forEach((cell, i) => {
+            this._buildArea(group, batch, b, f, cell, x, i === f.cells.length - 1);
+            x += cell.width;
+        });
+        batch.flush(group);
+        f.box = new THREE.Box3(
+            new THREE.Vector3(b.origin.x - 1, f.y0, b.origin.z - depth / 2 - 0.5),
+            new THREE.Vector3(b.origin.x + length + 0.5, f.y0 + 3, b.origin.z + depth / 2 + 0.5)
+        );
+    }
+
+    /** A common area: a cell across the building, entered from the corridor side. */
+    _buildArea(group, batch, b, f, cell, x0, last) {
+        const m = this.materials;
+        const area = cell.area;
+        const w = cell.width;
+        const depth = b.depth;
+        const cx = x0 + w / 2;
+        const floorMat = new THREE.MeshStandardMaterial({ color: ZONE_TINTS[area.kind] || ZONE_TINTS.other, roughness: 0.9 });
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(w - 0.2, 0.04, depth - 0.2), floorMat);
+        floor.position.set(cx, SLAB + 0.02, 0);
+        floor.receiveShadow = true;
+        floor.userData.pick = { kind: "area", id: area.id };
+        group.add(floor);
+        this.pickables.push(floor);
+        const door = 2;
+        const seg = (depth - door) / 2;
+        batch.wall(m, WALL_T, seg, x0, -depth / 2 + seg / 2);
+        batch.wall(m, WALL_T, seg, x0, depth / 2 - seg / 2);
+        batch.wall(m, w, WALL_T, cx, -depth / 2);
+        batch.wall(m, w, WALL_T, cx, depth / 2);
+        if (last) {
+            batch.wall(m, WALL_T, depth, x0 + w, 0);
+        }
+        const label = labelSprite((area.name || "").toUpperCase(), 1.1, { font: LABEL_FONT });
+        label.position.set(cx, SLAB + 3.1, 0);
+        group.add(label);
+        this._billboard(label, 9, 20);
+        f.topLabels.push(label);
+        this._furnish(batch, area.kind, cx, 0, { width: w, depth, capacity: area.capacity });
+        const o = b.origin;
+        f.doors.push(new THREE.Vector3(o.x + x0, f.y0 + SLAB, o.z));
+        // In through the middle of the area, then door by door back to the hub.
+        const lobby = new THREE.Vector3(o.x + cx, f.y0 + SLAB, o.z);
+        const inner = [lobby, ...[...f.doors].reverse()];
+        const [px, pz] = ZONE_POINT[area.kind] || ZONE_POINT.other;
+        const key = `area-${area.id}`;
+        this.zones.set(key, {
+            key, kind: area.kind, areaId: area.id, floorKey: f.key, level: f.level, buildingKey: b.key,
+            point: new THREE.Vector3(o.x + cx + px, f.y0 + SLAB, o.z + pz),
+            lobby,
+            inner,
+            chain: [...inner, ...f.chain],
+            box: new THREE.Box3(
+                new THREE.Vector3(o.x + x0, f.y0, o.z - depth / 2),
+                new THREE.Vector3(o.x + x0 + w, f.y0 + 3, o.z + depth / 2)
+            ),
+        });
+        if (!this.zoneByKind.has(area.kind)) {
+            this.zoneByKind.set(area.kind, []);
+        }
+        this.zoneByKind.get(area.kind).push(key);
+        this.areaViews.set(area.id, { area, floorMat, zoneKey: key });
+    }
+
     _buildHub() {
         const m = this.materials;
         const labels = this.labels.zones || {};
         const group = new THREE.Group();
         this.root.add(group);
+        this.hubGroup = group;
         const batch = new Batch();
         const z0 = this.hubZ;
         const north = z0 - ZONE_D / 2;
         const south = z0 + ZONE_D / 2;
-        const tints = {
-            reception: "#f7f9fd", office: "#f4f6fb", care_room: "#eef4ff", paramedical: "#f1efff",
-            activity: "#fdf2f7", restaurant: "#fbf6ef", kitchen: "#f2f4f7", technical: "#eef1f4",
-        };
+        const tints = ZONE_TINTS;
         const door = 2;
         const seg = (ZONE_W - door) / 2;
         const gap = 1.8;
@@ -578,22 +938,26 @@ export class CareTwinScene {
             this._billboard(label, 10, 22);
             this._furnish(batch, key, cx, z0);
             const [px, pz] = ZONE_POINT[key];
-            this.zones.set(key, {
+            const zone = {
                 key,
+                kind: key,
                 point: new THREE.Vector3(cx + px, SLAB, z0 + pz),
                 lobby: new THREE.Vector3(cx, SLAB, z0),
                 door: new THREE.Vector3(cx, SLAB, north),
                 walk: new THREE.Vector3(cx, 0, this.mainZ),
                 south: new THREE.Vector3(cx, 0, south + 1.5),
                 box: new THREE.Box3(new THREE.Vector3(x0, 0, north), new THREE.Vector3(x0 + ZONE_W, 3, south)),
-            });
+            };
+            zone.chain = [zone.lobby, zone.door, zone.walk];
+            this.zones.set(key, zone);
+            this.zoneByKind.set(key, [key]);
             this._path(cx, north, cx, this.mainZ, 1.6);
         });
         batch.flush(group);
     }
 
     /** Furniture of a common room, on the floor of the building. */
-    _furnish(batch, key, cx, cz) {
+    _furnish(batch, key, cx, cz, { width = ZONE_W, depth = ZONE_D, capacity = 0 } = {}) {
         const m = this.materials;
         const y = SLAB;
         const box = (material, w, h, d, x, z, lift = 0) => batch.box(material, w, h, d, cx + x, y + lift + h / 2, cz + z);
@@ -662,14 +1026,76 @@ export class CareTwinScene {
                 plant(-3.7, 3.1);
                 break;
             case "restaurant":
-                for (const x of [-2.8, 2.8]) {
-                    for (const z of [-2.2, 0.2, 2.6]) {
-                        table(x, z);
-                        for (const [dx, dz] of [[-0.85, 0], [0.85, 0], [0, -0.85], [0, 0.85]]) {
-                            chair(x + dx, z + dz, m.wood);
+            case "cafeteria": {
+                // Tables over the whole room, an aisle down the middle; as
+                // many as the seats it takes, when known.
+                const cafeteria = key === "cafeteria";
+                if (cafeteria) {
+                    box(m.wood, Math.min(4.4, width - 3), 1.05, 0.7, 0, -depth / 2 + 0.9);
+                    box(m.white, Math.min(4.6, width - 2.8), 0.06, 0.9, 0, -depth / 2 + 0.9, 1.05);
+                }
+                const seats = cafeteria ? [[-0.7, 0], [0.7, 0]] : [[-0.85, 0], [0.85, 0], [0, -0.85], [0, 0.85]];
+                const xs = [];
+                for (let x = 2.4; x <= width / 2 - 1.2; x += 2.8) {
+                    xs.push(-x, x);
+                }
+                let tables = capacity ? Math.ceil(capacity / seats.length) : Infinity;
+                for (let z = -depth / 2 + (cafeteria ? 2.6 : 1.6); z <= depth / 2 - 1.2 && tables > 0; z += 2.4) {
+                    for (const x of xs) {
+                        if (tables-- <= 0) {
+                            break;
+                        }
+                        table(x, z, cafeteria ? 0.45 : 0.6);
+                        for (const [dx, dz] of seats) {
+                            chair(x + dx, z + dz, cafeteria ? m.blue : m.wood);
                         }
                     }
                 }
+                break;
+            }
+            case "laundry": {
+                const count = Math.min(8, Math.max(2, Math.floor((width - 2) / 1.1)));
+                for (let i = 0; i < count; i++) {
+                    const x = -((count - 1) * 1.1) / 2 + i * 1.1;
+                    box(m.white, 0.9, 1.0, 0.8, x, -depth / 2 + 0.7);
+                    batch.add(m.dark, new THREE.CylinderGeometry(0.25, 0.25, 0.04, 16)
+                        .rotateX(Math.PI / 2).translate(cx + x, y + 0.55, cz - depth / 2 + 1.12));
+                }
+                box(m.furniture, 3, 0.9, 1.2, 0, 1.8);
+                box(m.white, 3.1, 0.06, 1.3, 0, 1.8, 0.9);
+                cart("clean", -3, 2.6);
+                break;
+            }
+            case "hairdresser":
+                for (const x of [-2.2, 0, 2.2]) {
+                    box(m.white, 1.2, 1.3, 0.08, x, -depth / 2 + 0.25, 0.9);
+                    box(m.furniture, 1.3, 0.8, 0.5, x, -depth / 2 + 0.5);
+                    box(m.navy, 0.6, 0.55, 0.6, x, -depth / 2 + 1.6);
+                }
+                for (const x of [-3.2, -2.4]) {
+                    chair(x, depth / 2 - 1.4, m.furniture);
+                }
+                plant(3.4, depth / 2 - 1.2);
+                break;
+            case "chapel":
+                box(m.wood, 1.6, 1.0, 0.7, 0, -depth / 2 + 1.0);
+                plant(-1.6, -depth / 2 + 0.9);
+                plant(1.6, -depth / 2 + 0.9);
+                for (let z = -depth / 2 + 2.6; z <= depth / 2 - 2.2; z += 1.3) {
+                    for (const x of [-2.2, 2.2]) {
+                        box(m.wood, 2.6, 0.45, 0.45, x, z);
+                        box(m.wood, 2.6, 0.5, 0.08, x, z + 0.22, 0.45);
+                    }
+                }
+                break;
+            case "other":
+                for (const x of [-3, -1.5]) {
+                    box(m.furniture, 1.3, 1.8, 0.5, x, -depth / 2 + 0.6);
+                }
+                table(1.8, -0.8, 0.7);
+                chair(1.0, -0.8, m.furniture);
+                chair(2.6, -0.8, m.furniture);
+                plant(3.4, depth / 2 - 1.2);
                 break;
             case "kitchen":
                 box(m.white, 2.9, 0.9, 0.8, -2.65, -3.4);
@@ -693,19 +1119,27 @@ export class CareTwinScene {
     /** Car park, street lamps along the walkway, trees. */
     _buildOutside() {
         const m = this.materials;
-        const reception = this.zones.get("reception");
-        const rx = reception.lobby.x;
-        const pz = this.parkingZ;
+        const reception = this.hasHub ? this.zones.get("reception") : null;
+        // The car park: below the reception, or at the west end of the
+        // walkway when the common areas are inside the buildings.
+        const rx = reception ? reception.lobby.x : this.parking.rx;
+        const pz = reception ? this.parkingZ : this.parking.pz;
         const x0 = rx + 2;
         const lotWidth = (PARKING_SPOTS / 2) * SPOT + 3;
         const lot = new THREE.Mesh(new THREE.PlaneGeometry(lotWidth, 14), m.asphalt);
         lot.rotation.x = -Math.PI / 2;
         lot.position.set(x0 - 1 + lotWidth / 2, 0.003, pz + 3);
         lot.receiveShadow = true;
-        this.root.add(lot);
+        this.outside.add(lot);
         this.parkingBox = new THREE.Box3(new THREE.Vector3(x0 - 1, 0, pz - 4), new THREE.Vector3(x0 - 1 + lotWidth, 1.5, pz + 10));
-        this._path(rx, reception.south.z - 1.5, rx, pz + 3, 2);
         this.entrance = new THREE.Vector3(rx, 0, pz + 3);
+        if (reception) {
+            this._path(rx, reception.south.z - 1.5, rx, pz + 3, 2);
+            this.entranceChain = [reception.south, reception.lobby, reception.door, reception.walk];
+        } else {
+            this._path(rx, this.mainZ, rx, pz + 3, 2);
+            this.entranceChain = [new THREE.Vector3(rx, 0, this.mainZ)];
+        }
         const batch = new Batch();
         this.cars = [];
         for (let i = 0; i < PARKING_SPOTS; i++) {
@@ -716,7 +1150,7 @@ export class CareTwinScene {
             const car = makeCar(`car-${i}`);
             car.position.set(x, 0, z);
             car.rotation.y = row ? Math.PI : 0;
-            this.root.add(car);
+            this.outside.add(car);
             this.cars.push(car);
             batch.box(m.white, 0.08, 0.01, 4.4, x - SPOT / 2, 0.006, z, false);
         }
@@ -730,15 +1164,17 @@ export class CareTwinScene {
 
         // Trees around the site, never on a building, a path or the car park.
         const blocked = [
-            ...this.wings.map((w) => w.box),
-            new THREE.Box3(
-                new THREE.Vector3(this.hubX - 2, 0, this.hubZ - ZONE_D / 2 - 4),
-                new THREE.Vector3(this.hubX + ZONE_W * ZONES.length + 2, 3, this.hubZ + ZONE_D / 2 + 2)
-            ),
+            ...(this.buildingsMode ? [...this.buildingViews.values()].map((b) => b.box) : this.wings.map((w) => w.box)),
             new THREE.Box3(new THREE.Vector3(rx - 2, 0, pz - 4), new THREE.Vector3(rx + lotWidth + 4, 3, pz + 10)),
-            new THREE.Box3(new THREE.Vector3(rx - 2, 0, this.hubZ), new THREE.Vector3(rx + 2, 3, pz + 4)),
+            new THREE.Box3(new THREE.Vector3(rx - 2, 0, this.mainZ), new THREE.Vector3(rx + 2, 3, pz + 4)),
             new THREE.Box3(new THREE.Vector3(s.minX - 50, 0, this.mainZ - 2), new THREE.Vector3(s.maxX + 50, 3, this.mainZ + 2.5)),
         ];
+        if (this.hasHub) {
+            blocked.push(new THREE.Box3(
+                new THREE.Vector3(this.hubX - 2, 0, this.hubZ - ZONE_D / 2 - 4),
+                new THREE.Vector3(this.hubX + ZONE_W * ZONES.length + 2, 3, this.hubZ + ZONE_D / 2 + 2)
+            ));
+        }
         let placed = 0;
         for (let i = 0; i < 320 && placed < 80; i++) {
             const h = hash(`tree-${i}`);
@@ -748,7 +1184,8 @@ export class CareTwinScene {
             if (blocked.some((b) => b.clone().expandByScalar(4.5).containsPoint(p))) { // never hiding a room
                 continue;
             }
-            if (this.wings.some((w) => Math.abs(x - w.exit.x) < 2.5 && z > w.exit.z - 2 && z < this.mainZ + 1)) {
+            if (this.exits.some((e) => Math.abs(x - e.x) < 2.5
+                    && z > Math.min(e.z, this.mainZ) - 2 && z < Math.max(e.z, this.mainZ) + 1)) {
                 continue;
             }
             const tree = makeTree(`tree-${i}`);
@@ -756,7 +1193,7 @@ export class CareTwinScene {
             batch.bake(tree);
             placed++;
         }
-        batch.flush(this.root);
+        batch.flush(this.outside);
     }
 
     // ================================================================= routing
@@ -777,52 +1214,70 @@ export class CareTwinScene {
         return a.offset ? point.clone().add(a.offset) : point;
     }
 
-    /** Points from an anchor out to the main walkway. */
+    /** The floor (or wing) an anchor stands on, when it is inside a building. */
+    _floorKey(a) {
+        if (a.room) {
+            return this.roomViews.get(a.room)?.wingKey || null;
+        }
+        if (a.wing) {
+            return a.wing;
+        }
+        return (a.zone && this.zones.get(a.zone)?.floorKey) || null;
+    }
+
+    /** Points from an anchor to the corridor of its own floor. */
+    _inner(a) {
+        const start = this._anchorPoint(a);
+        if (a.room) {
+            const v = this.roomViews.get(a.room);
+            return v ? [start, v.door, v.corridor] : [start];
+        }
+        if (a.wing) {
+            const w = this.wingByKey.get(a.wing);
+            return w ? [start, w.hubCorridor] : [start];
+        }
+        const z = this.zones.get(a.zone);
+        return z ? [start, ...(z.inner || [z.lobby])] : [start];
+    }
+
+    /** Points from an anchor out to the main walkway: along the corridor, down the lift, out of the door. */
     _chainUp(a) {
         if (a.room) {
             const v = this.roomViews.get(a.room);
             const w = v && this.wingByKey.get(v.wingKey);
-            return w ? [this._anchorPoint(a), v.door, v.corridor, w.hubCorridor, w.edge, w.exit, w.walk] : [this._anchorPoint(a)];
+            return w ? [this._anchorPoint(a), v.door, v.corridor, ...w.chain] : [this._anchorPoint(a)];
         }
         if (a.wing) {
             const w = this.wingByKey.get(a.wing);
-            return w ? [this._anchorPoint(a), w.hubCorridor, w.edge, w.exit, w.walk] : [this._anchorPoint(a)];
+            return w ? [this._anchorPoint(a), ...w.chain] : [this._anchorPoint(a)];
         }
         if (a.zone) {
             const z = this.zones.get(a.zone);
-            return [this._anchorPoint(a), z.door, z.walk];
+            return z ? [this._anchorPoint(a), ...z.chain] : [this._anchorPoint(a)];
         }
-        const r = this.zones.get("reception");
-        return [this.entrance, r.south, r.lobby, r.door, r.walk];
+        return [this.entrance, ...this.entranceChain];
+    }
+
+    /** Two ways out, joined where they first meet (the same hub, lift or door), else end to end. */
+    _join(up, down) {
+        for (let i = 0; i < up.length; i++) {
+            const j = down.indexOf(up[i]);
+            if (j >= 0) {
+                return [...up.slice(0, i + 1), ...down.slice(0, j).reverse()];
+            }
+        }
+        return [...up, ...down.reverse()];
     }
 
     _route(a, b) {
-        if (a.room && a.room === b.room) {
+        if ((a.room && a.room === b.room) || (a.zone && a.zone === b.zone)) {
             return [this._anchorPoint(a), this._anchorPoint(b)];
         }
-        const wingOf = (x) => (x.room ? this.roomViews.get(x.room)?.wingKey : x.wing);
-        const wingA = wingOf(a);
-        if (wingA && wingA === wingOf(b)) {
-            const inner = (x) => {
-                if (x.room) {
-                    const v = this.roomViews.get(x.room);
-                    return [this._anchorPoint(x), v.door, v.corridor];
-                }
-                return [this._anchorPoint(x), this.wingByKey.get(x.wing).hubCorridor];
-            };
-            return [...inner(a), ...inner(b).reverse()];
+        const floor = this._floorKey(a);
+        if (floor && floor === this._floorKey(b)) {
+            return this._join(this._inner(a), this._inner(b));
         }
-        if (a.zone && a.zone === b.zone) {
-            return [this._anchorPoint(a), this._anchorPoint(b)];
-        }
-        const r = this.zones.get("reception");
-        if (a.entrance && b.zone === "reception") {
-            return [this.entrance, r.south, r.lobby, this._anchorPoint(b)];
-        }
-        if (b.entrance && a.zone === "reception") {
-            return [this._anchorPoint(a), r.lobby, r.south, this.entrance];
-        }
-        return [...this._chainUp(a), ...this._chainUp(b).reverse()];
+        return this._join(this._chainUp(a), this._chainUp(b));
     }
 
     _pathLength(points) {
@@ -851,15 +1306,42 @@ export class CareTwinScene {
     _homeOf(person, index) {
         const home = FAMILY_HOME[person.family] || "activity";
         if (home !== "wing") {
-            return { zone: home };
+            const zone = this._zoneFor(home, index);
+            return zone ? { zone } : { entrance: true };
         }
-        if (person.sectorId && this.wingByKey.has(`sector-${person.sectorId}`)) {
-            return { wing: `sector-${person.sectorId}` };
+        const wing = (person.sectorId && this._sectorWing(person.sectorId))
+            || (person.homeWing && this.wingByKey.has(person.homeWing) ? person.homeWing : null);
+        if (wing) {
+            return { wing };
         }
-        if (person.homeWing && this.wingByKey.has(person.homeWing)) {
-            return { wing: person.homeWing };
+        if (this.wings.length) {
+            return { wing: this.wings[index % this.wings.length].key };
         }
-        return this.wings.length ? { wing: this.wings[index % this.wings.length].key } : { zone: "care_room" };
+        const zone = this._zoneFor("care_room", index);
+        return zone ? { zone } : { entrance: true };
+    }
+
+    /** The common area a family waits in: its own kind first, then the next best, else the one nearest the ground. */
+    _zoneFor(kind, seed = 0) {
+        for (const k of ZONE_FALLBACK[kind] || [kind]) {
+            const keys = this.zoneByKind.get(k);
+            if (keys?.length) {
+                return keys[seed % keys.length];
+            }
+        }
+        let best = null;
+        for (const z of this.zones.values()) {
+            if (!best || Math.abs(z.level || 0) < Math.abs(best.level || 0)) {
+                best = z;
+            }
+        }
+        return best ? best.key : null;
+    }
+
+    /** The wing of a sector's team: its own wing, or by building the floor holding most of its rooms. */
+    _sectorWing(sectorId) {
+        const key = this.buildingsMode ? this.wingOfSector?.get(sectorId) : `sector-${sectorId}`;
+        return key && this.wingByKey.has(key) ? key : null;
     }
 
     _visitAnchor(visit) {
@@ -1003,7 +1485,9 @@ export class CareTwinScene {
         }
         if (leg.type === "walk") {
             const { pos, dir } = this._along(leg.points, (t - leg.t0) / Math.max(leg.t1 - leg.t0, 1e-6));
-            return { pos, dir, walking: true, cart: leg.kind, to: leg.to };
+            // Up or down the lift: carried, not walking.
+            const lift = Boolean(dir) && Math.abs(dir.y) > Math.hypot(dir.x, dir.z);
+            return { pos, dir, walking: true, lift, cart: leg.kind, to: leg.to };
         }
         const pos = leg.point.clone();
         let dir = null;
@@ -1042,6 +1526,21 @@ export class CareTwinScene {
         return at.visit ? { state: "visit", visit: at.visit, home: entry.home } : { state: "home", home: entry.home };
     }
 
+    /** The staff waiting in a common area at `t`, between two visits. */
+    areaPeople(areaId, t = this.time) {
+        const zoneKey = this.areaViews.get(areaId)?.zoneKey;
+        const ids = [];
+        if (!zoneKey) {
+            return ids;
+        }
+        for (const [id, entry] of this.figures) {
+            if (entry.home.zone === zoneKey && !entry.person.open && this.activity(id, t)?.state === "home") {
+                ids.push(id);
+            }
+        }
+        return ids;
+    }
+
     // ============================================================= time/state
 
     setTime(t, force = false) {
@@ -1062,8 +1561,98 @@ export class CareTwinScene {
         this.selected = selection;
         if (!selection || selection.kind !== "person" || selection.id !== this.rig.follow) {
             this.rig.follow = null;
+            this.followLevel = false;
         }
         this._refreshRooms();
+    }
+
+    // ================================================================= levels
+
+    /**
+     * Cuts every building at `level`: the floors up to it show, those above
+     * hide (null: every floor above the ground). A basement takes the ground,
+     * the paths and the car park away. Frames that level unless told not to,
+     * in `building` when given.
+     */
+    setLevel(level, { building = null, frame = true } = {}) {
+        if (!this.buildingsMode) {
+            return;
+        }
+        this.followLevel = false;
+        this.levelCut = level;
+        this._applyLevel();
+        if (!frame) {
+            return;
+        }
+        this.rig.follow = null;
+        const b = building && this.buildingViews.get(building);
+        const floors = b ? b.floors.filter((f) => f.level === level)
+            : [...this.buildingViews.values()].flatMap((x) => x.floors.filter((f) => f.level === level));
+        if (floors.length === 1) {
+            this._frameFloor(floors[0]);
+        } else if (floors.length) {
+            const { target, radius } = this._frame(floors.map((f) => f.box), -0.6, 0.82, 0.92, floors[0].y0 + SLAB);
+            this._aim(target, radius, -0.6, 0.82);
+        } else if (b) {
+            this._frameBuilding(b);
+        } else {
+            this.focusOverview();
+        }
+    }
+
+    _applyLevel(notify = true) {
+        if (!this.buildingsMode) {
+            return;
+        }
+        const cut = this.levelCut;
+        const underground = cut !== null && cut < 0;
+        for (const b of this.buildingViews.values()) {
+            let top = null;
+            for (const f of b.floors) {
+                f.group.visible = cut === null ? f.level >= 0 : f.level <= cut && (underground || f.level >= 0);
+                if (f.group.visible) {
+                    top = f;
+                }
+            }
+            // Only the top floor shown names its areas: the labels draw over everything.
+            for (const f of b.floors) {
+                for (const label of f.topLabels) {
+                    label.visible = f === top;
+                }
+            }
+            b.label.visible = Boolean(top);
+            if (top) {
+                b.label.position.y = top.y0 + SLAB + 4.4;
+            }
+        }
+        for (const group of [this.groundGroup, this.paths, this.outside, this.hubGroup]) {
+            if (group) {
+                group.visible = !underground;
+            }
+        }
+        if (notify) {
+            this.onLevel(cut);
+        }
+    }
+
+    /** Whether somebody at height `y` shows under the level cut. */
+    _shownAt(y) {
+        const cut = this.levelCut;
+        if (cut === null) {
+            return y > -1;
+        }
+        const top = (cut + 1) * STOREY - 0.5;
+        return cut < 0 ? y < top : y > -1 && y < top;
+    }
+
+    /**
+     * The level a followed person is on. In the lift it changes 0.75 m below
+     * the next slab: there both cuts draw the person (`_shownAt` keeps them
+     * from 1 m under a floor up to 0.5 m under the next), so the cut moves
+     * without the person blinking out halfway up the shaft.
+     */
+    _levelAt(y) {
+        return Math.floor((y + 0.75) / STOREY) || 0;
     }
 
     _refreshRooms() {
@@ -1176,6 +1765,11 @@ export class CareTwinScene {
             view.floorMat.emissive.set(view.selected ? "#0f43ff" : "#ffc773");
             view.floorMat.emissiveIntensity = view.selected ? 0.3 : lit.has(roomId) ? 0.6 * night : 0;
         }
+        for (const [areaId, view] of this.areaViews) {
+            const selected = this.selected?.kind === "area" && this.selected.id === areaId;
+            view.floorMat.emissive.set("#0f43ff");
+            view.floorMat.emissiveIntensity = selected ? 0.3 : 0;
+        }
     }
 
     // ================================================================= camera
@@ -1189,12 +1783,99 @@ export class CareTwinScene {
     }
 
     focusWing(sectorId) {
+        if (this.buildingsMode) {
+            this._focusSectorRooms(sectorId || false);
+            return;
+        }
         const wing = this.wingByKey.get(sectorId ? `sector-${sectorId}` : "sector-none");
         if (wing) {
             this.rig.follow = null;
             const { target, radius } = this._frame([wing.box], -0.35, 0.75, 0.86);
             this._aim(target, Math.max(18, radius), -0.35, 0.75);
         }
+    }
+
+    /** Buildings mode: the rooms of a sector, on the floor holding most of them. */
+    _focusSectorRooms(sectorId) {
+        const byFloor = new Map();
+        for (const v of this.roomViews.values()) {
+            if ((v.room.sector_id || false) === sectorId) {
+                if (!byFloor.has(v.wingKey)) {
+                    byFloor.set(v.wingKey, []);
+                }
+                byFloor.get(v.wingKey).push(v);
+            }
+        }
+        const [floorKey, views] = [...byFloor].sort((x, y) => y[1].length - x[1].length)[0] || [];
+        const wing = floorKey && this.wingByKey.get(floorKey);
+        if (!wing) {
+            return;
+        }
+        this.rig.follow = null;
+        this.followLevel = false;
+        this.levelCut = wing.level;
+        this._applyLevel();
+        const size = new THREE.Vector3(ROOM_W + 1, 3, ROOM_D + 1);
+        const boxes = views.map((v) => new THREE.Box3().setFromCenterAndSize(v.center, size));
+        const { target, radius } = this._frame(boxes, -0.35, 0.75, 0.86, wing.origin.y + SLAB);
+        this._aim(target, Math.max(18, radius), -0.35, 0.75);
+    }
+
+    /** One building: the floor at the level cut when it has one, else all its floors. */
+    focusBuilding(key, { whole = false } = {}) {
+        const b = this.buildingViews.get(key);
+        if (!b) {
+            return;
+        }
+        this.rig.follow = null;
+        this.followLevel = false;
+        const floor = whole || this.levelCut === null ? null : b.floors.find((f) => f.level === this.levelCut);
+        if (floor) {
+            this._frameFloor(floor);
+            return;
+        }
+        if (this.levelCut !== null) {
+            this.levelCut = null;
+            this._applyLevel();
+        }
+        this._frameBuilding(b);
+    }
+
+    focusFloor(key, level) {
+        const floor = this.buildingViews.get(key)?.floors.find((f) => f.level === level);
+        if (!floor) {
+            return;
+        }
+        this.rig.follow = null;
+        this.followLevel = false;
+        this.levelCut = level;
+        this._applyLevel();
+        this._frameFloor(floor);
+    }
+
+    focusArea(areaId) {
+        const zone = this.zones.get(this.areaViews.get(areaId)?.zoneKey);
+        if (!zone) {
+            return;
+        }
+        this.rig.follow = null;
+        this.followLevel = false;
+        this.levelCut = zone.level;
+        this._applyLevel();
+        const theta = this.rig.want.theta;
+        const { target, radius } = this._frame([zone.box], theta, 0.75, 0.6, zone.lobby.y);
+        this._aim(target, Math.max(16, radius), theta, 0.75);
+    }
+
+    _frameFloor(floor) {
+        const { target, radius } = this._frame([floor.box], -0.35, 0.78, 0.86, floor.y0 + SLAB);
+        this._aim(target, Math.max(18, radius), -0.35, 0.78);
+    }
+
+    _frameBuilding(b) {
+        const shown = b.floors.filter((f) => f.group.visible).map((f) => f.box);
+        const { target, radius } = this._frame(shown.length ? shown : [b.box], -0.45, 0.8, 0.86);
+        this._aim(target, Math.max(22, radius), -0.45, 0.8);
     }
 
     focusZones() {
@@ -1210,6 +1891,12 @@ export class CareTwinScene {
         const view = this.roomViews.get(roomId);
         if (view) {
             this.rig.follow = null;
+            const level = this.wingByKey.get(view.wingKey)?.level;
+            if (this.buildingsMode && level !== undefined) {
+                this.followLevel = false;
+                this.levelCut = level;
+                this._applyLevel();
+            }
             this._aim(view.center, 16, this.rig.want.theta, 0.7);
         }
     }
@@ -1217,13 +1904,15 @@ export class CareTwinScene {
     focusPerson(personId) {
         if (this.figures.has(personId)) {
             this.rig.follow = personId;
+            // By building, the cut follows the person from floor to floor.
+            this.followLevel = this.buildingsMode;
             this.rig.want.radius = Math.min(this.rig.want.radius, 18);
             this.rig.want.phi = 0.72;
         }
     }
 
-    /** Where to aim, and from how far, so `boxes` fill the area the panels leave free. */
-    _frame(boxes, theta, phi, margin = 0.92) {
+    /** Where to aim (at height `aimY`), and from how far, so `boxes` fill the area the panels leave free. */
+    _frame(boxes, theta, phi, margin = 0.92, aimY = 0) {
         const points = [];
         for (const box of boxes) {
             for (const x of [box.min.x, box.max.x]) {
@@ -1234,7 +1923,7 @@ export class CareTwinScene {
                 }
             }
         }
-        const target = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3()).setY(0);
+        const target = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3()).setY(aimY);
         const { clientWidth: w, clientHeight: h } = this.container;
         if (!w || !h || !points.length) {
             return { target, radius: 90 };
@@ -1282,7 +1971,7 @@ export class CareTwinScene {
         };
         // Fit, then slide the aim so the buildings sit in the middle of the free area, and fit again.
         let radius = search();
-        const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -aimY);
         const ray = new THREE.Raycaster();
         const onGround = (x, y) => {
             ray.setFromCamera(new THREE.Vector2(x, y), cam);
@@ -1295,7 +1984,7 @@ export class CareTwinScene {
             if (!from || !to) {
                 break;
             }
-            target.add(to.sub(from)).setY(0);
+            target.add(to.sub(from)).setY(aimY);
             radius = search();
         }
         return { target, radius };
@@ -1430,27 +2119,43 @@ export class CareTwinScene {
         for (const entry of this.figures.values()) {
             const { fig, carts, ring, person } = entry;
             const at = this._personAt(entry, t);
-            fig.group.visible = Boolean(at);
             ring.visible = false;
             for (const cart of Object.values(carts)) {
                 cart.visible = false;
             }
             if (!at) {
+                fig.group.visible = false;
                 continue;
             }
             if (!person.open) {
                 present++;
             }
+            if (at.visit) {
+                lit.add(at.visit.roomId);
+            }
+            const selected = Boolean(this.selected && this.selected.kind === "person" && this.selected.id === person.id);
+            if (selected && this.rig.follow === person.id) {
+                this.rig.want.target.copy(at.pos);
+                const level = this.followLevel ? this._levelAt(at.pos.y) : this.levelCut;
+                if (level !== this.levelCut) {
+                    this.levelCut = level;
+                    this._applyLevel();
+                }
+            }
+            // Above the level cut (or under the ground): not drawn.
+            fig.group.visible = this._shownAt(at.pos.y);
+            if (!fig.group.visible) {
+                continue;
+            }
             fig.group.position.copy(at.pos);
-            if (at.dir && at.dir.lengthSq() > 1e-6) {
+            if (at.dir && at.dir.x * at.dir.x + at.dir.z * at.dir.z > 1e-6) {
                 const target = Math.atan2(at.dir.x, at.dir.z);
                 const delta = target - fig.group.rotation.y;
                 fig.group.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * 0.35;
             }
-            poseFigure(fig, { walk: at.walking ? 1 : 0, care: Boolean(at.visit && at.visit.kind !== "clean"), elapsed });
-            if (at.visit) {
-                lit.add(at.visit.roomId);
-            }
+            poseFigure(fig, {
+                walk: at.walking && !at.lift ? 1 : 0, care: Boolean(at.visit && at.visit.kind !== "clean"), elapsed,
+            });
             const kind = at.walking ? at.cart : at.visit && at.visit.kind !== "care" ? at.visit.kind : at.cartAt?.kind;
             const cart = kind && carts[kind];
             if (cart) {
@@ -1468,12 +2173,9 @@ export class CareTwinScene {
                     }
                 }
             }
-            if (this.selected && this.selected.kind === "person" && this.selected.id === person.id) {
+            if (selected) {
                 ring.visible = true;
                 ring.position.set(at.pos.x, at.pos.y + 0.06, at.pos.z);
-                if (this.rig.follow === person.id) {
-                    this.rig.want.target.set(at.pos.x, 0, at.pos.z);
-                }
             }
         }
         if (this.cars) {

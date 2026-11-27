@@ -98,11 +98,14 @@ class HealthcareCareTwin(models.AbstractModel):
             'sectors': [{
                 'id': s.id, 'name': s.display_name, 'code': s.code or '',
             } for s in sectors],
+            **self._twin_buildings(),
             'rooms': [{
                 'id': r.id,
                 'name': r.name,
                 'sector_id': r.sector_id.id or False,
                 'floor': r.floor or '',
+                'floor_id': r.floor_id.id or False,
+                'building': r.building or '',
                 'capacity': max(r.capacity, 1),
                 'state': r.state,
                 'housekeeping': r.housekeeping_state,
@@ -135,6 +138,46 @@ class HealthcareCareTwin(models.AbstractModel):
                 'code': p.code, 'name': p.display_name,
                 'start': p.start_hour, 'end': p.end_hour,
             } for p in self.env['healthcare.care.period'].search([], order='sequence, start_hour')],
+        }
+
+    @api.model
+    def _twin_buildings(self):
+        """The buildings of the house, their floors and common areas.
+
+        Only when the house models them (« Buildings and floors » setting)
+        and has at least one: the screen then draws each building floor by
+        floor (``layout: 'buildings'``). Otherwise it lays the house out by
+        sector, one wing each, as before (``layout: 'sectors'``)."""
+        none = {'layout': 'sectors', 'buildings': [], 'areas': []}
+        Building = self.env['healthcare.building']
+        Area = self.env['healthcare.common.area']
+        if not self.env.user.has_group('healthcare_accommodation.group_healthcare_buildings') \
+                or not Building.has_access('read'):
+            return none
+        buildings = Building.search([])
+        if not buildings:
+            return none
+        areas = Area.search([('building_id', 'in', buildings.ids)]) \
+            if Area.has_access('read') else Area
+        kinds = dict(Area._fields['area_type']._description_selection(self.env))
+        return {
+            'layout': 'buildings',
+            'buildings': [{
+                'id': b.id,
+                'name': b.name,
+                'floors': [{'id': f.id, 'level': f.level, 'name': f.name}
+                           for f in b.floor_ids.sorted('level')],
+            } for b in buildings],
+            'areas': [{
+                'id': a.id,
+                'name': a.name,
+                'kind': a.area_type,
+                'kind_label': kinds.get(a.area_type, ''),
+                'floor_id': a.floor_id.id,
+                'building_id': a.building_id.id,
+                'surface': a.surface or 0.0,
+                'capacity': a.capacity or 0,
+            } for a in areas],
         }
 
     @api.model
