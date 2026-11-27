@@ -511,6 +511,14 @@ $ct-mono: "Space Grotesk", ui-monospace, "SFMono-Regular", Consolas, monospace;
         &.o_ct_live_on .o_ct_live_dot { background: $ct-green; box-shadow: 0 0 0 3px rgba(47, 163, 107, 0.2); }
     }
     .o_ct_spacer { flex: 1; }
+    // Editing the plan: the left column steps aside, the bar takes the timeline's place.
+    .o_ct_editbar {
+        left: 12px;
+        .o_ct_edit_title { font-weight: 600; color: $ct-navy; margin-right: 6px; white-space: nowrap; }
+        .o_ct_edit_selection { color: $ct-blue; font-weight: 600; white-space: nowrap; }
+        .o_ct_edit_hint { margin-top: 6px; font-size: 12px; color: $ct-text; }
+        .o_ct_btn:disabled { opacity: 0.45; cursor: default; }
+    }
     .o_ct_speed { min-width: 46px; }
     .o_ct_track { padding: 10px 0 0; cursor: pointer; }
     .o_ct_track_bar {

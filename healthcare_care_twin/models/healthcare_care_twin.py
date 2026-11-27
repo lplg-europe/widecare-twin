@@ -14,16 +14,50 @@ Every read goes through the user's own rights and record rules: a carer
 limited to a sector sees the rooms and the care of that sector only, and a
 brick the user may not read is left out instead of failing the screen.
 """
+import math
 from datetime import datetime, time, timedelta
 
 import pytz
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
 
 from odoo.addons.healthcare_medical.models.healthcare_care_catalog import house_timezone
 
 # A care with no duration still takes a carer to the room for a while.
 DEFAULT_CARE_MINUTES = 15
+
+# The plan of the edit mode: buildings and the car park turn a quarter at a
+# time, and nothing stands further than this from the middle of the site.
+PLAN_ANGLES = (0, 90, 180, 270)
+PLAN_LIMIT = 5000.0
+
+
+def _plan_metres(value):
+    number = float(value)
+    if not math.isfinite(number) or abs(number) > PLAN_LIMIT:
+        raise ValueError(value)
+    return round(number, 2)
+
+
+def _plan_place(value):
+    """``{'x', 'z', 'angle'}`` of a building or the car park, or False."""
+    if not value:
+        return False
+    angle = int(value.get('angle') or 0) % 360
+    if angle not in PLAN_ANGLES:
+        raise ValueError(angle)
+    return {'x': _plan_metres(value['x']), 'z': _plan_metres(value['z']), 'angle': angle}
+
+
+def _plan_cell(value):
+    """``{'side', 'slot'}`` of a room along its corridor, or False."""
+    if not value:
+        return False
+    side, slot = int(value['side']), int(value['slot'])
+    if side not in (-1, 1) or not 0 <= slot < 500:
+        raise ValueError(value)
+    return {'side': side, 'slot': slot}
 
 
 class HealthcareCareTwin(models.AbstractModel):
@@ -106,6 +140,7 @@ class HealthcareCareTwin(models.AbstractModel):
                 'floor': r.floor or '',
                 'floor_id': r.floor_id.id or False,
                 'building': r.building or '',
+                'plan': r.twin_plan or False,
                 'capacity': max(r.capacity, 1),
                 'state': r.state,
                 'housekeeping': r.housekeeping_state,
@@ -162,9 +197,14 @@ class HealthcareCareTwin(models.AbstractModel):
         kinds = dict(Area._fields['area_type']._description_selection(self.env))
         return {
             'layout': 'buildings',
+            # Where the edit mode placed things; empty: the Explorer lays them out.
+            'site': self.env.company.twin_site or False,
+            'can_edit_plan': Building.has_access('write')
+                and self.env['healthcare.room'].has_access('write'),
             'buildings': [{
                 'id': b.id,
                 'name': b.name,
+                'plan': b.twin_plan or False,
                 'floors': [{'id': f.id, 'level': f.level, 'name': f.name}
                            for f in b.floor_ids.sorted('level')],
             } for b in buildings],
@@ -179,6 +219,47 @@ class HealthcareCareTwin(models.AbstractModel):
                 'capacity': a.capacity or 0,
             } for a in areas],
         }
+
+    @api.model
+    def save_twin_plan(self, plan):
+        """Keeps the plan made in the Explorer's edit mode.
+
+        ``plan``: ``{'buildings': [{'id', 'place'}], 'rooms': [{'id', 'cell'}],
+        'site': {'walkway', 'parking', 'other'}}``, each part optional. A place
+        or a cell left empty gives the element back to the automatic layout.
+        Whoever may change the buildings may change the plan: the access rules
+        and record rules of the buildings and rooms apply, and the site of the
+        house, a company record they may not write, is written for them."""
+        Building = self.env['healthcare.building']
+        Room = self.env['healthcare.room']
+        Building.check_access('write')
+        try:
+            places = {int(item['id']): _plan_place(item.get('place'))
+                      for item in plan.get('buildings') or []}
+            cells = {int(item['id']): _plan_cell(item.get('cell'))
+                     for item in plan.get('rooms') or []}
+            site = None
+            if 'site' in plan:
+                walkway = plan['site'] and plan['site'].get('walkway')
+                site = plan['site'] and {
+                    # JSON false or null: back to the automatic layout; 0 is a place.
+                    'walkway': False if walkway is None or walkway is False else _plan_metres(walkway),
+                    'parking': _plan_place(plan['site'].get('parking')),
+                    'other': _plan_place(plan['site'].get('other')),
+                }
+        except (AttributeError, KeyError, TypeError, ValueError):
+            raise UserError(_("The plan sent by the Explorer is not valid.")) from None
+        buildings = Building.browse(list(places)).exists()
+        buildings.check_access('write')
+        for building in buildings:
+            building.twin_plan = places[building.id]
+        rooms = Room.browse(list(cells)).exists()
+        rooms.check_access('write')
+        for room in rooms:
+            room.twin_plan = cells[room.id]
+        if site is not None:
+            self.env.company.sudo().twin_site = site
+        return True
 
     @api.model
     def _twin_doses(self, residents, start_utc, end_utc):

@@ -1,6 +1,8 @@
 /** @odoo-module **/
 
-import { Component, markRaw, onMounted, onWillStart, onWillUnmount, useRef, useState } from "@odoo/owl";
+import {
+    Component, markRaw, onMounted, onPatched, onWillStart, onWillUnmount, useExternalListener, useRef, useState,
+} from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { loadJS } from "@web/core/assets";
@@ -66,6 +68,7 @@ export class CareTwin extends Component {
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
+        this.notification = useService("notification");
         this.viewport = useRef("viewport");
         this.tooltip = useRef("tooltip");
         this.speeds = SPEEDS;
@@ -88,7 +91,12 @@ export class CareTwin extends Component {
             whyOpen: false,
             touring: false,
             version: 0,
+            editing: false,
+            editSelection: null,
+            editDirty: false,
+            saving: false,
         });
+        this.draft = null;
         this.time = 8;
         this.people = new Map();
 
@@ -104,7 +112,11 @@ export class CareTwin extends Component {
                 onLevel: (level) => {
                     this.state.level = level;
                 },
-                labels: { zones: this.zoneLabels(), looseWing: _t("Other rooms"), groundFloor: _t("Ground floor") },
+                onEdit: (event) => this.onEdit(event),
+                labels: {
+                    zones: this.zoneLabels(), looseWing: _t("Other rooms"), groundFloor: _t("Ground floor"),
+                    parking: _t("Car park"), walkway: _t("Walkway"), commonAreas: _t("Common areas"),
+                },
             });
             this.scene.onTick((dt) => this.tick(dt));
             this._insets();
@@ -112,6 +124,14 @@ export class CareTwin extends Component {
             this.panelsObserver.observe(this.viewport.el);
             this._build(this.state.data);
         });
+        // The panels change while editing the plan: the camera frames what they leave free.
+        onPatched(() => {
+            if (this._measure) {
+                this._measure = false;
+                this._insets();
+            }
+        });
+        useExternalListener(window, "keydown", (ev) => this.onKeydown(ev));
         onWillUnmount(() => {
             this.panelsObserver?.disconnect();
             clearInterval(this.liveTimer);
@@ -156,6 +176,9 @@ export class CareTwin extends Component {
 
     /** Same day again, after a change made from the twin: keep time and view. */
     async refresh() {
+        if (this.state.editing) {
+            return; // the draft of the plan stays on screen
+        }
         const data = await this.fetch(this.state.day);
         if (this.state.live && data.now !== false) {
             this.time = data.now;
@@ -419,6 +442,177 @@ export class CareTwin extends Component {
         this.stopTour();
         const focus = this.state.focus;
         this.scene.setLevel(level, { building: typeof focus === "string" && focus.startsWith("building-") ? focus : null });
+    }
+
+    // ------------------------------------------------------------ plan edit
+
+    /** Whoever may change the buildings may lay them out on the plan. */
+    get canEditPlan() {
+        return Boolean(this.state.data?.can_edit_plan && this.index.buildings.length);
+    }
+
+    startEdit() {
+        this.stopTour();
+        this.hover(null);
+        clearInterval(this.liveTimer);
+        this._beforeEdit = { playing: this.state.playing, live: this.state.live };
+        Object.assign(this.state, {
+            editing: true, editSelection: null, editDirty: false, playing: false, live: false, selection: null, panel: false,
+        });
+        const site = this.state.data.site || {};
+        this.draft = {
+            buildings: new Map(this.state.data.buildings.map((b) => [b.id, b.plan || null])),
+            rooms: new Map(this.state.data.rooms.map((r) => [r.id, r.plan || null])),
+            walkway: Number.isFinite(site.walkway) ? site.walkway : null,
+            parking: site.parking || null,
+            other: site.other || null,
+        };
+        this.scene.setSelected(null);
+        this.scene.setEditing(true);
+        this._measure = true;
+    }
+
+    /** A press or a drop in the scene while editing. */
+    onEdit(event) {
+        if (event.type === "select") {
+            const b = event.key && event.key !== "parking" ? this.scene.buildingViews.get(event.key) : null;
+            this.state.editSelection = event.key
+                ? { key: event.key, name: event.key === "parking" ? _t("Car park") : b?.name || "" }
+                : null;
+            this.scene.setEditSelection(event.key);
+            return;
+        }
+        this._changePlan((plan) => {
+            if (event.type === "walkway") {
+                plan.walkway = event.z;
+            } else if (event.type === "room") {
+                plan.rooms.set(event.roomId, event.cell);
+                if (event.swap) {
+                    plan.rooms.set(event.swap.id, event.swap.cell);
+                }
+            } else {
+                this._setPlace(plan, event.key, event.place);
+            }
+        });
+    }
+
+    rotateSelection() {
+        const key = this.state.editSelection?.key;
+        if (key) {
+            const place = this.scene.rotatedPlace(key);
+            this._changePlan((plan) => this._setPlace(plan, key, place));
+        }
+    }
+
+    /** Every place back to the automatic layout. */
+    autoLayout() {
+        this.draft = { buildings: new Map(), rooms: new Map(), walkway: null, parking: null, other: null };
+        this._build(this._draftData());
+        this.state.editDirty = true;
+    }
+
+    cancelEdit() {
+        this._leaveEdit();
+        this._build(this.state.data);
+        this._resumeAfterEdit();
+    }
+
+    async saveEdit() {
+        if (this.state.saving) {
+            return;
+        }
+        const d = this.draft;
+        const data = this.state.data;
+        this.state.saving = true;
+        try {
+            await this.orm.call("healthcare.care.twin", "save_twin_plan", [{
+                buildings: data.buildings.map((b) => ({ id: b.id, place: d.buildings.get(b.id) || false })),
+                rooms: data.rooms.map((r) => ({ id: r.id, cell: d.rooms.get(r.id) || false })),
+                site: { walkway: d.walkway ?? false, parking: d.parking || false, other: d.other || false },
+            }]);
+        } finally {
+            this.state.saving = false;
+        }
+        this._leaveEdit();
+        this.notification.add(_t("The plan is saved."), { type: "success" });
+        await this.refresh();
+        this._resumeAfterEdit();
+    }
+
+    onKeydown(ev) {
+        if (!this.state.editing || ev.target.closest?.("input, textarea, select, [contenteditable]")) {
+            return;
+        }
+        if (ev.key === "r" || ev.key === "R") {
+            ev.preventDefault();
+            this.rotateSelection();
+        } else if (ev.key === "Escape") {
+            this.onEdit({ type: "select", key: null });
+        }
+    }
+
+    /**
+     * A change of the plan, from where everything stands now: the first one
+     * fixes the automatic places too. Two things too close: undone, and said.
+     */
+    _changePlan(apply) {
+        const before = this.draft;
+        const now = this.scene.planNow();
+        const plan = {
+            buildings: new Map(now.buildings.filter((b) => b.id).map((b) => [b.id, b.place])),
+            rooms: new Map(now.rooms.map((r) => [r.id, r.cell])),
+            walkway: now.walkway,
+            parking: now.parking,
+            other: now.buildings.find((b) => !b.id)?.place || null,
+        };
+        apply(plan);
+        this.draft = plan;
+        this._build(this._draftData());
+        const clash = this.scene.conflicts();
+        if (clash) {
+            this.draft = before;
+            this._build(this._draftData());
+            this.notification.add(_t("%(a)s would overlap %(b)s.", clash), { type: "warning" });
+            return;
+        }
+        this.state.editDirty = true;
+    }
+
+    _setPlace(plan, key, place) {
+        if (key === "parking") {
+            plan.parking = place;
+        } else if (key === "building-none") {
+            plan.other = place;
+        } else {
+            plan.buildings.set(Number(key.slice("building-".length)), place);
+        }
+    }
+
+    /** The data of the day with the places of the draft. */
+    _draftData() {
+        const data = this.state.data;
+        const d = this.draft;
+        return markRaw({
+            ...data,
+            buildings: data.buildings.map((b) => ({ ...b, plan: d.buildings.get(b.id) || false })),
+            rooms: data.rooms.map((r) => ({ ...r, plan: d.rooms.get(r.id) || false })),
+            site: { walkway: d.walkway, parking: d.parking, other: d.other },
+        });
+    }
+
+    _leaveEdit() {
+        this.draft = null;
+        Object.assign(this.state, { editing: false, editSelection: null, editDirty: false });
+        this.scene.setEditing(false);
+        this._measure = true;
+    }
+
+    _resumeAfterEdit() {
+        if (this._beforeEdit?.live) {
+            this.goLive();
+        } else if (this._beforeEdit?.playing) {
+            this.state.playing = true;
+        }
     }
 
     togglePanel(name) {
@@ -762,7 +956,8 @@ export class CareTwin extends Component {
             rounds: this.rounds(t),
             tower: this.state.panel === "tower" ? this.tower(t) : null,
             selected: this.selectedCard(t),
-            levels: this.index.levels.length > 1 ? this.index.levels : null,
+            // Editing, even a single level: picking it is how its rooms move.
+            levels: this.index.levels.length > (this.state.editing ? 0 : 1) ? this.index.levels : null,
             forecast: data.now !== false && t > data.now + 1 / 60,
             subtitle: _t("%(house)s · %(rooms)s rooms · %(residents)s residents", {
                 house: data.company, rooms: data.rooms.length, residents: stats.residents,

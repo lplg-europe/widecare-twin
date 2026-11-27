@@ -15,7 +15,7 @@
                         <span class="o_ct_title">Explorer</span>
                         <span class="o_ct_mono o_ct_sub" t-esc="v.subtitle"/>
                     </div>
-                    <div class="o_ct_day">
+                    <div t-if="!state.editing" class="o_ct_day">
                         <button class="o_ct_btn o_ct_icon" t-on-click="() => this.changeDay(-1)" title="Previous day"><i class="fa fa-chevron-left"/></button>
                         <span class="o_ct_mono o_ct_daylabel" t-esc="dayLabel"/>
                         <button class="o_ct_btn o_ct_icon" t-on-click="() => this.changeDay(1)" title="Next day"><i class="fa fa-chevron-right"/></button>
@@ -36,7 +36,10 @@
                         </t>
                         <button t-if="index.hasHub" t-attf-class="o_ct_btn {{ state.focus === 'zones' ? 'o_ct_on' : '' }}" t-on-click="focusZones">Common areas</button>
                     </nav>
-                    <div class="o_ct_actions">
+                    <div t-if="!state.editing" class="o_ct_actions">
+                        <button t-if="canEditPlan" class="o_ct_btn o_ct_outline" t-on-click="startEdit">
+                            <i class="fa fa-pencil"/> Edit the plan
+                        </button>
                         <button t-attf-class="o_ct_btn o_ct_outline {{ state.panel === 'tower' ? 'o_ct_on' : '' }}"
                                 t-on-click="() => this.togglePanel('tower')">
                             <i class="fa fa-th-list"/> Control tower
@@ -48,7 +51,7 @@
                 </header>
 
                 <!-- Left column -->
-                <div class="o_ct_leftcol">
+                <div t-if="!state.editing" class="o_ct_leftcol">
                     <section class="o_ct_card o_ct_panel">
                         <div class="o_ct_h"><i class="fa fa-heartbeat"/> Resident status</div>
                         <div class="o_ct_legend">
@@ -142,7 +145,7 @@
 
                 <!-- Right column -->
                 <div class="o_ct_rightcol">
-                    <button t-attf-class="o_ct_card o_ct_btn o_ct_findings_btn {{ v.urgent ? 'o_ct_findings_urgent' : '' }}"
+                    <button t-if="!state.editing" t-attf-class="o_ct_card o_ct_btn o_ct_findings_btn {{ v.urgent ? 'o_ct_findings_urgent' : '' }}"
                             t-on-click="() => this.togglePanel('findings')">
                         <i t-if="v.urgent" class="fa fa-exclamation-circle"/>
                         <t t-esc="v.findingsLabel"/>
@@ -332,8 +335,23 @@
                     </div>
                 </div>
 
+                <!-- Editing the plan: the bar takes the place of the timeline. -->
+                <footer t-if="state.editing" class="o_ct_card o_ct_timeline o_ct_editbar">
+                    <div class="o_ct_controls">
+                        <span class="o_ct_edit_title"><i class="fa fa-pencil"/> Edit the plan</span>
+                        <span t-if="state.editSelection" class="o_ct_edit_selection" t-esc="state.editSelection.name"/>
+                        <span class="o_ct_spacer"/>
+                        <button class="o_ct_btn" t-att-disabled="!state.editSelection" t-on-click="rotateSelection"><i class="fa fa-repeat"/> Rotate</button>
+                        <button class="o_ct_btn" t-on-click="autoLayout"><i class="fa fa-magic"/> Automatic layout</button>
+                        <button class="o_ct_btn" t-on-click="cancelEdit">Cancel</button>
+                        <button class="o_ct_btn o_ct_on" t-att-disabled="state.saving" t-on-click="saveEdit"><i class="fa fa-check"/> Save</button>
+                    </div>
+                    <div t-if="state.level === null" class="o_ct_edit_hint">Drag a building, the car park or the walkway to move it; pick a floor to move its rooms.</div>
+                    <div t-else="" class="o_ct_edit_hint">Drag a room to another place along its corridor; dropped on another room, they swap.</div>
+                </footer>
+
                 <!-- Timeline -->
-                <footer class="o_ct_card o_ct_timeline">
+                <footer t-else="" class="o_ct_card o_ct_timeline">
                     <div class="o_ct_controls">
                         <button class="o_ct_btn o_ct_play" t-on-click="togglePlay">
                             <i t-attf-class="fa {{ state.playing ? 'fa-pause' : 'fa-play' }}"/>

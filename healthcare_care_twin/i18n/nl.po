@@ -752,3 +752,94 @@ msgstr "Oppervlakte"
 #: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
 msgid "m²"
 msgstr "m²"
+
+#. module: healthcare_care_twin
+#: model:ir.model.fields,field_description:healthcare_care_twin.field_healthcare_building__twin_plan
+#: model:ir.model.fields,field_description:healthcare_care_twin.field_healthcare_room__twin_plan
+msgid "Place on the Explorer plan"
+msgstr "Plaats op het plan van de Verkenner"
+
+#. module: healthcare_care_twin
+#: model:ir.model.fields,field_description:healthcare_care_twin.field_res_company__twin_site
+msgid "Explorer site plan"
+msgstr "Siteplan van de Verkenner"
+
+#. module: healthcare_care_twin
+#. odoo-python
+#: code:addons/healthcare_care_twin/models/healthcare_care_twin.py:0
+msgid "The plan sent by the Explorer is not valid."
+msgstr "Het plan dat de Verkenner verstuurde, is niet geldig."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Car park"
+msgstr "Parking"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "Walkway"
+msgstr "Wandelpad"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "%(a)s would overlap %(b)s."
+msgstr "%(a)s zou %(b)s overlappen."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.js:0
+msgid "The plan is saved."
+msgstr "Het plan is opgeslagen."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Edit the plan"
+msgstr "Plan bewerken"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Rotate"
+msgstr "Draaien"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Automatic layout"
+msgstr "Automatische indeling"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Cancel"
+msgstr "Annuleren"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid "Save"
+msgstr "Opslaan"
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid ""
+"Drag a building, the car park or the walkway to move it; pick a floor to "
+"move its rooms."
+msgstr ""
+"Sleep een gebouw, de parking of het wandelpad om het te verplaatsen; kies "
+"een verdieping om de kamers te verplaatsen."
+
+#. module: healthcare_care_twin
+#. odoo-javascript
+#: code:addons/healthcare_care_twin/static/src/care_twin.xml:0
+msgid ""
+"Drag a room to another place along its corridor; dropped on another room, "
+"they swap."
+msgstr ""
+"Sleep een kamer naar een andere plek langs de gang; op een andere kamer "
+"gelegd, wisselen ze van plaats."
