@@ -2,10 +2,10 @@
 # Part of LPLG SRL. See LICENSE file for full copyright and licensing details.
 {
     # Deployment: COMMUNITY — glue, installed with both bricks.
-    'name': 'Healthcare - Explorer and Planning',
-    'version': '19.0.0.1.1',
+    'name': 'Explorateur et Planning',
+    'version': '19.0.0.1.2',
     'category': 'Healthcare',
-    'summary': 'The staff on shift walk the Explorer, open shifts included',
+    'summary': "Le personnel en service parcourt l'Explorateur, postes ouverts compris",
     'description': """
 Glue module (auto-installed).
 

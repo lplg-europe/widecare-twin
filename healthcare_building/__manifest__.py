@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 # Part of LPLG SRL. See LICENSE file for full copyright and licensing details.
 {
-    'name': 'Healthcare - Buildings and Floors',
-    'version': '19.0.1.0.0',
+    # The store and the Apps screen show the manifest before any .po is loaded:
+    # name and summary in French, like WideCare's apps (widecare/CLAUDE.md).
+    'name': 'Bâtiments et étages',
+    'version': '19.0.1.0.1',
     'category': 'Healthcare',
-    'summary': "The house's buildings, their floors and common areas; "
-               "each room filed on a floor",
+    'summary': "Les bâtiments de la maison, leurs étages et leurs espaces "
+               "communs ; chaque chambre rangée sur son étage",
     'description': """
 Buildings, floors and common areas
 ==================================
