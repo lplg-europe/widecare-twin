@@ -2,12 +2,12 @@
 
 The care home in 3D, for [WideCare](https://widecare.eu) on Odoo 19.
 
-| Module | What it does |
-|---|---|
-| `healthcare_building` | The house's buildings, their floors (ground floor, floors, basements) and common areas (reception, restaurant, cafeteria, lounge, care room…). Each room is filed on a floor. Behind the « Buildings and floors » setting. |
-| `healthcare_care_twin` | The Explorer: the house drawn in 3D from its buildings, floors, sectors and rooms. It replays the day's care, doses and cleaning, and projects the rest of the day with the staff on duty. Floor plans can be edited freely. |
-| `healthcare_care_twin_planning` | Bridge with WideCare Planning: the shifts of the day in the Explorer (auto-installed). |
-| `resthome_geriatric_care_twin` | Bridge with the geriatric registers: falls shown in the Explorer (auto-installed). |
+| Module                            | What it does                                                                                                                                                                                                                  |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `healthcare_building`           | The house's buildings, their floors (ground floor, floors, basements) and common areas (reception, restaurant, cafeteria, lounge, care room…). Each room is filed on a floor. Behind the « Buildings and floors » setting. |
+| `healthcare_care_twin`          | The Explorer: the house drawn in 3D from its buildings, floors, sectors and rooms. It replays the day's care, doses and cleaning, and projects the rest of the day with the staff on duty. Floor plans can be edited freely.  |
+| `healthcare_care_twin_planning` | Bridge with WideCare Planning: the shifts of the day in the Explorer (auto-installed).                                                                                                                                        |
+| `resthome_geriatric_care_twin`  | Bridge with the geriatric registers: falls shown in the Explorer (auto-installed).                                                                                                                                            |
 
 ## Requirements
 
