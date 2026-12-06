@@ -3,7 +3,7 @@
 {
     # Deployment: COMMUNITY — care-staff DB.
     'name': 'Explorateur',
-    'version': '19.0.0.7.0',
+    'version': '19.0.0.7.1',
     'category': 'Healthcare',
     'summary': "La maison en 3D qui rejoue les soins de la journée, chambre par chambre",
     'description': """
@@ -29,6 +29,7 @@ opens.
     'author': 'LPLG SRL',
     'website': 'https://github.com/lplg-europe/widecare-twin',
     'license': 'LGPL-3',
+    'images': ['static/description/explorer_overview.webp'],
     'depends': ['healthcare_medical_accommodation', 'healthcare_building'],
     'data': [
         'views/care_twin_views.xml',
