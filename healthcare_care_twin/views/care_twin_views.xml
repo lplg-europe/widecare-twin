@@ -5,11 +5,14 @@
         <field name="tag">healthcare_care_twin.care_twin</field>
     </record>
 
-    <!-- An app of its own, next to Nursing Care and Care Tasks, for the same users. -->
+    <!-- An app of its own, next to Nursing Care and Care Tasks: the house's
+         staff, never the external physician, who has Nursing Care but not
+         the house's buildings and teams (21/12/2026). The « - » takes the
+         care group off a menu installed before. -->
     <menuitem id="menu_care_twin"
               name="Explorer"
               web_icon="healthcare_care_twin,static/description/icon.svg"
-              groups="healthcare_medical.group_resthome_medical_user"
+              groups="-healthcare_medical.group_resthome_medical_user,healthcare_base.group_resthome_user"
               action="action_care_twin"
               sequence="5"/>
 </odoo>

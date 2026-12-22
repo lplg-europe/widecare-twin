@@ -9,7 +9,7 @@ Dans `widecare-docs/` : `healthcare_care_twin/explorateur.md` (charge de `get_tw
 ## Doctrine
 
 - Nom affiché : **Explorateur** (source « Explorer », NL « Verkenner »), choisi par l'utilisateur le 25/11/2026 parce que « jumeau » ne parle à personne ; « care twin » ne reste que le nom technique (module, modèle, classes, fichiers). Ne jamais remettre « jumeau » ni « twin » dans un texte affiché.
-- App à part (`application: True`, tuile propre `menu_care_twin` à la racine, mêmes groupes que Soins), jamais un menu de Soins. Nom et résumé du manifeste en français, traduits dans `nl.po` et le `.pot`.
+- App à part (`application: True`, tuile propre `menu_care_twin` à la racine, réservée aux rôles de la maison `group_resthome_user` : le médecin externe a Soins mais pas l'Explorateur, 21/12/2026), jamais un menu de Soins. Nom et résumé du manifeste en français, traduits dans `nl.po` et le `.pot`.
 - Icône : `static/description/icon.svg` est la source et sert la tuile (vectorielle, nette à toute taille) ; `icon.png` (1080 px, écran Apps) se rend depuis le SVG, jamais à la main.
 - Le socle pose la question, les colles répondent : `_twin_staff` (personnel de la journée) et `_twin_events` (chutes…) rendent une liste vide ici. `healthcare_care_twin_planning` répond au premier depuis les postes du Planning, `resthome_geriatric_care_twin` au second depuis le registre des chutes (30 jours). Chaque colle chaîne `super()` et vérifie `has_access('read')` avant de lire.
 - Une entrée de personnel : `{id, name, user_id, role, family, start, end, sector_id, open, model, res_id}`. `open` = poste à pourvoir (silhouette fantôme), `model`/`res_id` = la fiche que « Ouvrir le poste » ouvre.
